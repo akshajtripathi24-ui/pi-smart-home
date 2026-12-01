@@ -46,7 +46,9 @@ Open `http://pi5.local:8200` (or the Pi's IP address with `:8200`). The first ti
   - Up and down acting as left and right? Add `"joystick_swap": true`.
 - **Air** says "warming up" for 3 minutes while the MQ-135's heater warms up.
 
-The website's ⚙️ Settings tab has the same parts check. Build it one part at a time: missing parts are just skipped.
+The website's ⚙️ Settings tab has the same parts check (here in test mode, where every part is "pretend"):
+
+![The Settings tab: the joystick code, the settings and the parts check](images/website-settings.jpg) Build it one part at a time: missing parts are just skipped.
 
 Press **Ctrl + C** to stop it.
 

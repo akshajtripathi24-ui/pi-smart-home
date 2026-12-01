@@ -2,7 +2,12 @@
 
 **A smart home system on a Raspberry Pi 5:** an automatic trash can, a security system that recognizes safe faces, a servo door lock, a weather and air station, a color-changing light, and a joystick for a secret code and a game. All of it is controlled from a website in a robot control-panel style.
 
+![The Pi Smart Home website: the alarm, a live copy of the LCD, every sensor and what every part is doing](docs/images/website-home.jpg)
+
 It combines two earlier projects, the [Arduino security system](https://github.com/akshajtripathi24-ui/arduino-security-system) and the [ESP32 weather station](https://github.com/akshajtripathi24-ui/esp32-s3-weather-station), and moves them onto one Raspberry Pi 5 with a lot more added. The Arduino Uno from the security system comes along as the Pi's helper.
+
+## How it all connects
+![The Pi 5 is the brain, the Arduino Uno is its helper on USB, and the other parts connect through the T-Cobbler](docs/images/how-it-works.svg)
 
 ## What it does
 | | Feature | How |
@@ -19,6 +24,28 @@ It combines two earlier projects, the [Arduino security system](https://github.c
 | 🧪 | **Test mode** | `python3 server.py --test` runs everything with pretend parts on any computer, with a test panel: wave a hand, walk up to the door, make it dark, show the camera a safe face or a stranger. |
 
 From your Arduino security system, it keeps the same LED meanings (green = armed, blinking red = countdown, solid red = alarm), the sweeping 600–1600 Hz siren, the exit and entry delays, and the lockouts after wrong codes (10 s, 30 s, then 60 s).
+
+## See it
+<table>
+<tr>
+<td width="50%"><img src="docs/images/website-alarm.jpg" alt="The Home tab during an alarm"><br><b>🚨 An intruder.</b> Siren, floodlight, a red LED, "!! INTRUDER !!" on the LCD and a phone alert.</td>
+<td width="50%"><img src="docs/images/website-security.jpg" alt="The Security tab while someone walks up"><br><b>📏 Someone walks up.</b> How close they are, what the camera saw, and the RGB light's color and brightness.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/website-weather.jpg" alt="The Weather tab with 24-hour charts"><br><b>🌦️ 24 hours of weather.</b> Temperature, humidity, air (the spike is cooking dinner) and light.</td>
+<td width="50%"><img src="docs/images/website-faces.jpg" alt="The Faces tab"><br><b>🙂 Safe faces.</b> Add someone only with their yes, and race the two face engines.</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/images/website-phone.jpg" width="300" alt="The website on a phone"><br><b>📱 It works on a phone too.</b></p>
+
+*The screenshots are from test mode (pretend parts), so the readings are made up.*
+
+## How the security system decides
+![Disarmed, leaving, armed, checking, then a safe face or the alarm](docs/images/security-flow.svg)
+
+## What the LCD shows
+![Ten real LCD screens: home, weather, air, trash can, the secret code, arming, motion, the alarm, a safe face and the Robo Dodge game](docs/images/lcd-screens.svg)
 
 ## The parts
 | Part | Used for |
@@ -64,6 +91,10 @@ From your Arduino security system, it keeps the same LED meanings (green = armed
 | Joystick X / Y / button | **A2** / **A3** / **D3** |
 | DHT22 | **D2** |
 | LCD (I2C) | SDA = **A4**, SCL = **A5** |
+
+![Wiring cards for every part on the T-Cobbler](docs/images/wiring-pi.svg)
+
+![Wiring cards for every part on the Arduino Uno](docs/images/wiring-arduino.svg)
 
 All the details, with the safety notes, are in **[1. Wiring](docs/01-wiring.md)**.
 

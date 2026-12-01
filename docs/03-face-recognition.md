@@ -1,6 +1,8 @@
 # 3. Face recognition
 
 ## How it decides
+![Disarmed, leaving, armed, checking, then a safe face or the alarm](images/security-flow.svg)
+
 1. The alarm is armed and the **PIR** sees motion.
 2. The **webcam** looks for faces for up to about 10 seconds, while the countdown runs. It only runs then, so it doesn't slow down the Pi the rest of the time.
 3. Each face becomes a **face fingerprint**: a list of numbers (an *embedding*). The same person's fingerprints are close together, and different people's are far apart.
@@ -20,6 +22,8 @@
 If DeepFace isn't ready (still loading, or not installed), it uses OpenCV instead. Pick the engine on the **Faces** tab. **🆚 Compare them** runs both on the same photos: how long each took, and who each thought you were. It's your own experiment.
 
 ## Adding a safe face
+![The Faces tab: safe faces, the engine choice and the comparison](images/website-faces.jpg)
+
 On the **Faces** tab:
 1. Type the person's name.
 2. **Tick the box confirming they said yes.**

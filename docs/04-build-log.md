@@ -86,6 +86,14 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 **Problem (found by testing):** while the Pi was reconnecting after the USB cable was pulled out, the parts check said "LCD missing" for a moment. That would send you to check the wrong wires.
 **Fix:** until the Arduino says HELLO again, the LCD and the DHT22 say "waiting for the Arduino".
 
+### 15. Pictures that found bugs
+**Goal:** add diagrams and screenshots to GitHub. The LCD picture uses the real screens, recorded by running the smart home's own code in test mode.
+**Problems the pictures showed:**
+- **Two LCD messages were too long** for its 16 letters. The countdown showed "Motion! Code:  3" with its "s" cut off, and the camera's answer would have shown "Cam: unknown fac". **Fix:** "Motion! Code  3s", and short answers like "Cam: stranger".
+- **The light chart's scale went down to −7.6 %**, which can't happen. **Fix:** percentages stay between 0 and 100, and only temperatures can go below 0.
+- **The time at the right edge of each chart was cut off.** **Fix:** the first and last times line up inside the edges.
+- **A screenshot showed the phone alert topic.** It was a throwaway test one, but the guide says never to show it, so it's blurred in the pictures.
+
 **Tested** (with pretend parts and the real OpenCV face engine):
 - **18 of 18** checks on the brain: the trash can, arming with the joystick code, a stranger setting off the alarm (siren, floodlight, "INTRUDER" on the LCD, phone alert), disarming with the code, a safe face disarming it while the door stays locked, wrong-code lockouts, the night light, and Robo Dodge.
 - **21 checks** through the real website:

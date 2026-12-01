@@ -4,6 +4,8 @@ Two boards do the work, and **you don't need to buy anything:**
 - **The T-Cobbler** (the Pi's pins) on the breadboard: every part that's just on or off. The T-Cobbler's labels (like `GPIO17`, `#17` or `G17`) are the pin numbers used everywhere in this project.
 - **The Arduino Uno** from your security system, plugged into the Pi with its USB cable. It handles the parts the Pi can't: the **LDR**, the **MQ-135**, the **joystick**, the **DHT22** and the **LCD**.
 
+![How it all connects](images/how-it-works.svg)
+
 **Before you start:** unplug the Pi's power whenever you change wiring. Do the 12 V parts (the relay and the LED strip) with a parent.
 
 ## 0. The T-Cobbler, the Arduino and power
@@ -13,6 +15,8 @@ Two boards do the work, and **you don't need to buy anything:**
   - Give it its own small breadboard (the one from your security system): the Uno's **5V** → that breadboard's red rail, **GND** → its blue rail.
   - **Never connect the Arduino's 5V to the Pi's 5V rail.** Two power supplies fighting each other can damage both.
 - **Every GND joins together**: the Pi's, the Arduino's, the servo supply's and the 12 V battery's. Run one wire from the Arduino breadboard's blue rail to the Pi breadboard's blue rail. Signals need a shared "zero" to make sense.
+
+![Wiring cards for every part on the T-Cobbler](images/wiring-pi.svg)
 
 ## 1. HC-SR04 ultrasonic sensor (trash can and "how close")
 | HC-SR04 | Goes to |
@@ -39,6 +43,8 @@ It has two orange knobs: **sensitivity** (how far it sees) and **time** (how lon
 **Why an Arduino?** The Pi can only tell on from off. The LDR, the MQ-135 and the joystick give *any* voltage in between, and the Arduino can measure that (0 to 5 V becomes a number from 0 to 1023). The DHT22 needs very exact timing, which is easy for an Arduino. And the LCD runs on 5 V: too much for the Pi's pins, but exactly what the Arduino uses. So there's no level converter and no extra chip to buy.
 
 The Arduino doesn't decide anything. It measures, shows text on the LCD, and sends everything to the Pi 20 times a second. The Pi is still the brain.
+
+![Wiring cards for every part on the Arduino Uno](images/wiring-arduino.svg)
 
 **"5V" and "GND" below mean the Arduino breadboard's rails** (except the MQ-135's power, which comes from the Pi's).
 

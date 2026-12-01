@@ -479,7 +479,8 @@ class Home:
             lines = ("Enter code:", ("Locked %ds" % wait) if wait > 0 else "".join(DIRS[d] for d in self.typed) + "_")
         elif st == "checking":
             face = (sec.get("face") or {}).get("result", "looking...")
-            lines = ("Motion! Code: %2ds" % max(0, sec["until"] - now), "Cam: " + face)
+            face = {"unknown face": "stranger", "camera not working": "not working"}.get(face, face)   # (16 letters max)
+            lines = ("Motion! Code %2ds" % max(0, sec["until"] - now), "Cam: " + face)
         elif st == "leaving":
             lines = ("Arming in %ds" % max(0, sec["until"] - now), "Door locked")
         elif self.mode == "game":
