@@ -17,11 +17,11 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 
 ### 3. The DHT22 needs timing Python can't do
 **Problem:** the DHT22 sends its data as very short pulses (tens of microseconds). Python on a Pi 5 isn't precise enough to read them.
-**Fix:** Linux has its own DHT reader built in (the `dht11` overlay, which also reads DHT22s). `setup.sh` turns it on, and the program just reads the numbers from a file.
+**Fix:** Linux has its own DHT reader built in (the `dht11` overlay, which also reads DHT22s). `setup.sh` turned it on, and the program read the numbers from a file. *(Later the Arduino took over this job: see #12.)*
 
 ### 4. The Pi can't read analog sensors
 **Problem:** the LDR, the MQ-135 and the joystick give *any* voltage between 0 and 3.3 V. An Arduino or ESP32 can measure that, but a Raspberry Pi can only tell on from off.
-**Fix:** an **ADS1115**: an I2C chip with exactly 4 inputs, one for each of those 4 readings (the joystick uses 2). The program reads it directly over I2C, with no extra library.
+**Fix:** an **ADS1115**: an I2C chip with exactly 4 inputs, one for each of those 4 readings (the joystick uses 2). *(We couldn't buy one, so the Arduino does this instead: see #12.)*
 
 ### 5. 5 V signals would damage the Pi
 **Problem:** the Pi's pins take 3.3 V at most, but three parts can send 5 V: the HC-SR04's echo, the MQ-135's analog pin, and the LCD backpack's I2C lines.
@@ -29,6 +29,8 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 - 10 kΩ + 20 kΩ voltage dividers for the echo and the MQ-135 (the same ones as the weather station);
 - a level converter for the LCD;
 - the joystick powered from 3.3 V instead of 5 V.
+
+*(Since #12, only the echo's divider is left: the Arduino handles the other 5 V parts.)*
 
 ### 6. The relay could have pushed 12 V into the Pi
 **Problem:** on its **L** (low-level trigger) setting, the relay's input sits at its supply voltage, which here is **12 V**. Connected to a Pi pin, that would push 12 V into a 3.3 V pin.
@@ -55,6 +57,35 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 **Problem:** the status line under the logo ("SMART HOME · ARMING… · TEST MODE · clock") couldn't wrap onto a second line on a narrow screen.
 **Fix:** on phones it wraps. Checked on every tab at phone size.
 
+### 12. We couldn't buy the extra parts
+**Problem:** the plan needed three new parts: an **ADS1115** (to read the analog sensors), a **level converter** (for the LCD) and a **MAX98357A** amplifier (for the speaker). Buying them wasn't possible.
+**Fix:** the **Arduino Uno** from the security system becomes the Pi's helper, plugged in with its USB cable:
+- it measures the LDR, the MQ-135 and the joystick (0 to 5 V becomes 0 to 1023), instead of the ADS1115;
+- it runs the LCD at 5 V, so the Pi's 3.3 V pins never see 5 V and no level converter is needed;
+- it reads the DHT22 too. That sensor needs exact timing (#3), which is easy for an Arduino, so the special Linux setting isn't needed anymore;
+- it sends everything to the Pi 20 times a second. The Pi still makes every decision.
+
+**Bonus:** the MQ-135 doesn't need its divider anymore (the Arduino takes 5 V), and four of the Pi's pins are free again.
+**The speaker** waits for an amplifier. A speaker can't go straight on a Pi pin: it pulls far more current than a pin can give. The buzzer still does the siren and beeps, and the voice can come out of a monitor's speakers over HDMI.
+
+### 13. Testing the Arduino program without an Arduino
+**Goal:** make sure the Arduino program works before it goes on the real Uno.
+**How:**
+- It was compiled for a real Uno with the official Arduino tools: 7.9 KB of the Uno's 32 KB, and 609 bytes of its 2 KB of memory, with no warnings.
+- The same program ran on a computer with pretend parts:
+  - a virtual LCD that decodes everything the Uno sends it, so the test can read the screen;
+  - a pretend DHT22 sending real pulse timings, including below freezing and a broken reading;
+  - a bouncy button, and broken or too-long messages from the Pi.
+
+  **25 of 25** checks passed.
+
+**Problem found:** the "don't freeze if the LCD comes loose" timeout was being skipped. The check looked for a flag that this version of the Arduino's Wire library doesn't set.
+**Fix:** it checks whether the board is an AVR one (the Uno is) instead.
+
+### 14. Unplugging the Arduino
+**Problem (found by testing):** while the Pi was reconnecting after the USB cable was pulled out, the parts check said "LCD missing" for a moment. That would send you to check the wrong wires.
+**Fix:** until the Arduino says HELLO again, the LCD and the DHT22 say "waiting for the Arduino".
+
 **Tested** (with pretend parts and the real OpenCV face engine):
 - **18 of 18** checks on the brain: the trash can, arming with the joystick code, a stranger setting off the alarm (siren, floodlight, "INTRUDER" on the LCD, phone alert), disarming with the code, a safe face disarming it while the door stays locked, wrong-code lockouts, the night light, and Robo Dodge.
 - **21 checks** through the real website:
@@ -66,3 +97,9 @@ Every problem that came up while planning and building Pi Smart Home, what cause
   3 of my test's own mistakes were found and fixed along the way.
 - **The real OpenCV face models** (YuNet + SFace) loading and turning a face into a 128-number fingerprint, encrypted saving, and a missing camera.
 - **A click-through of every tab in a browser**, at computer and phone sizes, with no page errors.
+- **30 of 30 checks with a pretend Arduino** on a virtual USB port, with the real `hardware.py` and the real brain:
+  - finding it, every reading, and the parts check;
+  - **arming the alarm with joystick moves and button presses sent over "USB"**, with the code showing on the LCD;
+  - garbled messages, unplugging it and plugging it back in (with no pretend button press from its restart), and shutting down.
+- **`upload-arduino.sh`** tried out with pretend tools: it pauses the smart home while uploading and starts it again, even when the upload fails.
+- **The 21 website checks again** after the Arduino change.

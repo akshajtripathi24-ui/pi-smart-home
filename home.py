@@ -26,8 +26,8 @@ DEFAULTS = {
     "dark_below": 25, "auto_night_light": True,            # light level (%) that counts as dark
     "voice": True, "ntfy_server": "https://ntfy.sh", "ntfy_topic": "",
     "face_engine": "deepface", "camera": 0, "anti_spoofing": False,
-    "mq135_divider": 1.5,                                  # 10k + 20k divider: the sensor's volts = reading x 1.5
-    "joystick_swap": False, "ldr_bright_is_high": True,
+    "joystick_swap": False, "joystick_flip_x": False, "joystick_flip_y": False,   # if the joystick's directions are wrong
+    "ldr_bright_is_high": True,
 }
 DIRS = {"up": "^", "down": "v", "left": "<", "right": ">"}
 PAGES = ["home", "weather", "air", "trash", "game"]
@@ -105,7 +105,8 @@ class Home:
         self.sounds.extend(notes)
 
     def say(self, text):
-        """Speaks through the speaker (with espeak-ng). Skipped if voice is off, or it's still saying something."""
+        """Speaks with espeak-ng, through whatever speaker the Pi has (the monitor's, over HDMI, or a USB or Bluetooth
+        one). Skipped if voice is off, or it's still saying something."""
         if not self.cfg["voice"]:
             return
         tts = shutil.which("espeak-ng") or shutil.which("espeak")
@@ -253,14 +254,13 @@ class Home:
                 s["temp"], s["humidity"] = t, h
         if now - self.last_slow >= 1:
             self.last_slow = now
-            ldr = hw.analog(0)
-            if ldr is not None:
-                pct = ldr / 3.3 * 100
+            pct = hw.light()
+            if pct is not None:
                 s["light"] = round(max(0, min(100, pct if self.cfg["ldr_bright_is_high"] else 100 - pct)))
                 s["dark"] = s["light"] < self.cfg["dark_below"]
-            air = hw.analog(1)
+            air = hw.air_volts()
             if air is not None:
-                self.update_air(air * self.cfg["mq135_divider"], now)
+                self.update_air(air, now)
         if now - self.last_minute >= 60:
             self.last_minute = now
             self.history.append([round(now), s["temp"], s["humidity"], s["air"], s["light"]])
@@ -281,18 +281,22 @@ class Home:
 
     # ------------------------------------------------------------ the joystick
     def joystick(self, now):
-        x, y = self.hw.analog(2), self.hw.analog(3)
+        x, y = self.hw.joystick()                          # each 0 to 1, with 0.5 in the middle
         d = "center"
         if x is not None and y is not None:
             if self.cfg["joystick_swap"]:
                 x, y = y, x
-            if x < 0.8:
+            if self.cfg["joystick_flip_x"]:
+                x = 1 - x
+            if self.cfg["joystick_flip_y"]:
+                y = 1 - y
+            if x < 0.25:
                 d = "left"
-            elif x > 2.5:
+            elif x > 0.75:
                 d = "right"
-            elif y < 0.8:
+            elif y < 0.25:
                 d = "up"
-            elif y > 2.5:
+            elif y > 0.75:
                 d = "down"
         self.sensors["joy"] = d
         if d != "center" and self.joy_last == "center":     # one move per flick (it has to go back to the middle)
