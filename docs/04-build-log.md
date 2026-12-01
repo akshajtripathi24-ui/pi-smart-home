@@ -94,6 +94,18 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 - **The time at the right edge of each chart was cut off.** **Fix:** the first and last times line up inside the edges.
 - **A screenshot showed the phone alert topic.** It was a throwaway test one, but the guide says never to show it, so it's blurred in the pictures.
 
+### 16. The original trash can, and a lid that would have fallen shut
+**Goal:** keep the smart home's trash can true to the original automatic trash can, my very first project. That one opened the lid to 150° (`myServo.write(150)`) and kept it open for 5 seconds.
+**Problems:**
+- The smart home only opened the lid to **100°**, which might not lift the original lid far enough.
+- **The lid would have fallen shut.** To stop the servos buzzing, the smart home let go of each servo 0.8 seconds after it moved. That's fine for the door lock, but a servo that has let go can't hold a lid up. The original trash can held on the whole time, which is why it worked.
+
+**Fix:**
+- The lid opens to 150° and stays open 5 seconds after your hand is gone, like the original.
+- The lid servo keeps holding while the lid is open, and only lets go once it's closed. A quick close-then-open can't make it let go of an open lid by mistake.
+
+**Tested:** 5 of 5 checks.
+
 **Tested** (with pretend parts and the real OpenCV face engine):
 - **18 of 18** checks on the brain: the trash can, arming with the joystick code, a stranger setting off the alarm (siren, floodlight, "INTRUDER" on the LCD, phone alert), disarming with the code, a safe face disarming it while the door stays locked, wrong-code lockouts, the night light, and Robo Dodge.
 - **21 checks** through the real website:

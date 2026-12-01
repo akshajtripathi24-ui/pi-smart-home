@@ -19,7 +19,7 @@ import urllib.request
 from collections import deque
 
 DEFAULTS = {
-    "trash_open_cm": 15, "trash_close_after": 3,          # the trash can
+    "trash_open_cm": 15, "trash_close_after": 5,          # the trash can (open 5 s, like the original)
     "exit_delay": 15, "entry_delay": 15, "siren_minutes": 3,
     "code": ["up", "up", "down", "down", "left", "right"],  # the joystick code (change it in Settings!)
     "near_cm": [120, 50],                                  # the RGB light: yellow closer than 120 cm, red closer than 50

@@ -215,7 +215,9 @@ class RealHardware:
         from gpiozero import AngularServo, DigitalInputDevice, DistanceSensor, LED, OutputDevice, PWMOutputDevice, RGBLED
         p = dict(PINS, **cfg.get("pins", {}))
         self.cfg, self.pin_parts = cfg, {}
-        self.angles = cfg.get("angles", {"lid": [0, 100], "door": [0, 90]})
+        # [closed, open] in degrees. The lid opens to 150, like the original automatic trash can (myServo.write(150)).
+        self.angles = cfg.get("angles", {"lid": [0, 150], "door": [0, 90]})
+        self.detach_timers = {}
 
         def part(name, make):
             try:
@@ -292,13 +294,19 @@ class RealHardware:
 
     # ---- outputs
     def servo(self, name, position):
-        """position: 0 = closed / locked, 1 = open / unlocked. After moving it lets go, so it doesn't buzz and jitter."""
+        """position: 0 = closed / locked, 1 = open / unlocked. After moving, it lets go so it doesn't buzz and jitter,
+        except the trash lid while it's open: a servo that has let go can't hold the lid up, and it would fall shut."""
         s = self.servos.get(name)
         if not s:
             return
+        old = self.detach_timers.pop(name, None)
+        if old:
+            old.cancel()                                    # (a quick close-then-open mustn't let go of an open lid)
         a, b = self.angles[name]
         s.angle = a + (b - a) * position
-        threading.Timer(0.8, s.detach).start()
+        if name != "lid" or position == 0:
+            self.detach_timers[name] = threading.Timer(0.8, s.detach)
+            self.detach_timers[name].start()
 
     def led(self, name, on):
         if self.leds.get(name):

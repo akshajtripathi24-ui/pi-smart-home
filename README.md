@@ -4,7 +4,7 @@
 
 ![The Pi Smart Home website: the alarm, a live copy of the LCD, every sensor and what every part is doing](docs/images/website-home.jpg)
 
-It combines two earlier projects, the [Arduino security system](https://github.com/akshajtripathi24-ui/arduino-security-system) and the [ESP32 weather station](https://github.com/akshajtripathi24-ui/esp32-s3-weather-station), and moves them onto one Raspberry Pi 5 with a lot more added. The Arduino Uno from the security system comes along as the Pi's helper.
+It grew out of three of my earlier projects, starting with my very first one, the **automatic trash can**. They all move onto one Raspberry Pi 5, with a lot more added (see [where it came from](#where-it-came-from)).
 
 ## How it all connects
 ![The Pi 5 is the brain, the Arduino Uno is its helper on USB, and the other parts connect through the T-Cobbler](docs/images/how-it-works.svg)
@@ -12,7 +12,7 @@ It combines two earlier projects, the [Arduino security system](https://github.c
 ## What it does
 | | Feature | How |
 |---|---|---|
-| 🗑️ | **Automatic trash can** | A hand within 15 cm of the ultrasonic sensor opens the lid (a servo). It closes 3 seconds after the hand is gone. The website counts how often it's used. |
+| 🗑️ | **Automatic trash can** | My first project, upgraded. A hand within 15 cm of the ultrasonic sensor opens the lid (a servo). It stays open while your hand is there, and closes 5 seconds after it's gone. The website counts how often it's used. |
 | 🚨 | **Security system** | Arm it, and the PIR watches for motion. Then the camera looks for a **safe face** (DeepFace face recognition). A safe face stops the alarm. Otherwise you have 15 seconds to type the code, or: siren, floodlight, "INTRUDER" on the LCD, a spoken warning and a phone alert. |
 | 🙂 | **Face recognition** | **DeepFace** (Facenet512) with **OpenCV YuNet + SFace** as a backup. A page compares the two engines. Face fingerprints are saved **encrypted**, and never leave the Pi. |
 | 🚪 | **Door lock** | A second servo. It locks when you arm, and unlocks with your joystick code or the website. A safe face stops the alarm, but the door still needs the code: two steps, like real security systems. |
@@ -23,7 +23,12 @@ It combines two earlier projects, the [Arduino security system](https://github.c
 | 📱 | **Phone alerts** | Through the free ntfy app, text only (pictures of people at home never leave the Pi). |
 | 🧪 | **Test mode** | `python3 server.py --test` runs everything with pretend parts on any computer, with a test panel: wave a hand, walk up to the door, make it dark, show the camera a safe face or a stranger. |
 
-From your Arduino security system, it keeps the same LED meanings (green = armed, blinking red = countdown, solid red = alarm), the sweeping 600–1600 Hz siren, the exit and entry delays, and the lockouts after wrong codes (10 s, 30 s, then 60 s).
+## Where it came from
+| | Earlier project | What came along |
+|---|---|---|
+| 🗑️ | **Automatic trash can**, my very first project (Arduino Uno, ultrasonic sensor and a servo) | The self-opening lid. It opens to the same **150°** and stays open **5 seconds**, like the original. The original opened at 5 cm; here it's 15 cm, so it's easier to trigger (change it in ⚙️ Settings). |
+| 🚨 | [Arduino security system](https://github.com/akshajtripathi24-ui/arduino-security-system) | The LED meanings (green = armed, blinking red = countdown, solid red = alarm), the sweeping 600–1600 Hz siren, the exit and entry delays, the lockouts after wrong codes (10 s, 30 s, then 60 s), and the **Arduino Uno** itself, now the Pi's helper |
+| 🌦️ | [ESP32 weather station](https://github.com/akshajtripathi24-ui/esp32-s3-weather-station) | The DHT22, MQ-135 and LDR, the 10 kΩ + 20 kΩ divider, and the HW-131 power module |
 
 ## See it
 <table>

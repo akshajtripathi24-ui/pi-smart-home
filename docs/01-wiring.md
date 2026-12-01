@@ -82,6 +82,8 @@ The Arduino doesn't decide anything. It measures, shows text on the LCD, and sen
 | Red | **The servo power rail** (5 V, not the Pi!) |
 | Orange | GPIO12 (lid) / GPIO13 (door) |
 
+**The trash lid opens to 150°**, the same as your original automatic trash can, so its mount works as it is. While the lid is open, the servo keeps holding it up. (Does your lid need a different angle? Add `"angles": {"lid": [0, 150], "door": [0, 90]}` to `config.json` and change the numbers: closed first, then open.)
+
 **Give the servos their own 5 V.** Moving servos pull big bursts of current, which can crash the Pi. Your **HW-131** breadboard power module (from the weather station), plugged into a USB phone charger, makes a separate 5 V rail. **Join its GND to the Pi's GND.** If you have a big capacitor (470–1000 µF, Arduino kits often have one), put it across the servo rail to smooth the bursts. The **−** stripe goes to GND.
 
 ## 5. Buzzer, LEDs and the RGB LED
