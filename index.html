@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi Smart Home</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#02050c;--card:#06101f;--panel:rgba(7,18,36,.86);--line:#123049;--line2:rgba(34,211,238,.22);--text:#dbe8f5;--muted:#7f98b3;
+ --accent:#22d3ee;--accent2:#8b5cf6;--good:#4ade80;--warn:#fbbf24;--bad:#fb7185;--s1:#22d3ee;--s2:#f472b6;
+ --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--disp:"Orbitron","Segoe UI",system-ui,sans-serif;--glow:0 0 14px rgba(34,211,238,.45)}
+*{box-sizing:border-box}
+html{scrollbar-color:#164e63 #030a16}
+body{margin:0;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;background-color:var(--bg);
+ background-image:radial-gradient(ellipse 60% 45% at 12% -5%,rgba(34,211,238,.16),transparent 70%),radial-gradient(ellipse 55% 45% at 100% 100%,rgba(139,92,246,.14),transparent 70%),
+ linear-gradient(rgba(34,211,238,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.055) 1px,transparent 1px),
+ linear-gradient(rgba(34,211,238,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.022) 1px,transparent 1px);
+ background-size:auto,auto,64px 64px,64px 64px,16px 16px,16px 16px;background-attachment:fixed}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+::selection{background:rgba(34,211,238,.35)}
+/* ---------------- the control bar at the top */
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:10px 20px;flex-wrap:wrap;
+ background:linear-gradient(180deg,rgba(2,8,20,.96),rgba(2,8,20,.86));backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--accent) 30%,var(--accent2) 70%,transparent)}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand svg{width:42px;height:42px;flex:none;filter:drop-shadow(0 0 8px rgba(34,211,238,.55))}
+.brand .eye{animation:eyes 5s infinite;transform-origin:center;transform-box:fill-box}
+@keyframes eyes{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+header h1{font-family:var(--disp);font-size:20px;margin:0;font-weight:800;letter-spacing:.14em;line-height:1.1;text-transform:uppercase}
+header h1 span{color:var(--accent);text-shadow:var(--glow)}
+.sys{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.14em;display:flex;align-items:center;gap:7px;margin-top:3px;white-space:nowrap}
+.led{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.tabs button{background:rgba(6,16,31,.7);color:var(--muted);border:1px solid var(--line);border-radius:3px;font-family:var(--disp);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:9px 12px}
+.tabs button i{font-style:normal;color:#3b6b8a;margin-right:7px;font-family:var(--mono)}
+.tabs button:hover{color:var(--text);border-color:#1d5a78}
+.tabs button.on{background:linear-gradient(180deg,rgba(34,211,238,.18),rgba(34,211,238,.04));color:var(--accent);border-color:var(--accent);box-shadow:var(--glow),inset 0 -2px 0 var(--accent)}
+.tabs button.on i{color:var(--accent)}
+main{max-width:1240px;margin:0 auto;padding:18px 16px;display:grid;gap:16px;grid-template-columns:2fr 1fr}
+@media(max-width:900px){main{grid-template-columns:1fr}.tabs{margin-left:0}}
+/* ---------------- HUD panels */
+.card{position:relative;background:linear-gradient(180deg,rgba(9,24,46,.88),rgba(4,11,24,.9));border:1px solid var(--line2);border-radius:4px;padding:18px;min-width:0;box-shadow:inset 0 1px 0 rgba(34,211,238,.08),0 10px 30px rgba(0,0,0,.35)}
+.card::before,.card::after{content:"";position:absolute;width:16px;height:16px;pointer-events:none;border:2px solid var(--accent);filter:drop-shadow(0 0 4px rgba(34,211,238,.7))}
+.card::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.card::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.card h2{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;margin:0 0 14px;color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.2em}
+.card h2::before{content:"";width:7px;height:14px;background:var(--accent);box-shadow:var(--glow);flex:none}
+.card h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
+.full{grid-column:1/-1}
+.muted{color:var(--muted);font-size:14px}
+button,select,input{font-family:inherit}
+button{background:linear-gradient(180deg,#38e1f5,#0eb4d4);color:#021018;border:0;border-radius:3px;padding:9px 14px;font-weight:800;cursor:pointer;font-size:13px;letter-spacing:.06em;
+ clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);transition:filter .15s,box-shadow .15s}
+button:hover{filter:brightness(1.12) drop-shadow(0 0 6px rgba(34,211,238,.6))}
+button.ghost{background:rgba(34,211,238,.06);color:var(--accent);border:1px solid rgba(34,211,238,.45);clip-path:none}
+button.ghost:hover{background:rgba(34,211,238,.14)}
+button.small{padding:6px 11px;font-size:12px}
+button:disabled{opacity:.4;cursor:default;filter:none}
+select,input[type=number],input[type=text],input[type=email],input[type=password],textarea.field{padding:8px 10px;border-radius:3px;border:1px solid var(--line);background:rgba(2,8,18,.9);color:var(--text);font-size:14px;font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
+select:focus,input:focus,textarea:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(34,211,238,.18),var(--glow)}
+input[type=color]{width:40px;height:30px;border:1px solid var(--line);background:transparent;padding:2px;border-radius:3px}
+.field{display:block;width:100%;margin-top:6px;font-size:16px!important;padding:11px 12px!important}
+/* ---------------- signing in: the access terminal */
+.authbox{max-width:480px;margin:10px auto}
+.authbox h3{margin:2px 0 6px;font-size:26px;font-family:var(--disp);letter-spacing:.06em}
+.authbox .step{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.22em;color:var(--accent);text-transform:uppercase}
+.authbox label,.setcard label{display:block;margin-top:12px;font-size:12px;color:var(--muted);font-weight:700;font-family:var(--mono);letter-spacing:.06em}
+.authbox button.go{width:100%;margin-top:14px;padding:12px;font-size:15px}
+.or{display:flex;align-items:center;gap:10px;margin:16px 0 0;color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.linkish{background:none;border:0;color:var(--accent);padding:0;font-weight:700;cursor:pointer;font-size:14px;margin-top:12px;clip-path:none}
+.acct{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:rgba(2,8,18,.85);border:1px solid var(--line);color:var(--text);border-radius:3px;padding:11px 12px;margin-top:8px;font-weight:800;font-size:16px;clip-path:none}
+.acct:hover{border-color:var(--accent);box-shadow:var(--glow);filter:none}
+.avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;flex:none;color:#fff;font-weight:900;box-shadow:0 0 0 2px rgba(34,211,238,.5),0 0 12px rgba(34,211,238,.35)}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.me{display:flex;align-items:center;gap:8px}
+.err{color:var(--bad);font-size:14px;margin-top:10px;min-height:18px}
+.good{color:var(--good);font-size:14px;margin-top:10px}
+.note{background:rgba(2,8,18,.75);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:3px;padding:10px 12px;font-size:13px;color:var(--muted);margin-top:12px}
+.uses{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.uses label{display:flex;align-items:center;gap:6px;margin:0;background:rgba(2,8,18,.85);border:1px solid var(--line);border-radius:3px;padding:7px 12px;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;letter-spacing:0}
+.uses label:has(input:checked){border-color:var(--accent);color:var(--accent);box-shadow:var(--glow)}
+.emojis{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.emojis button{background:rgba(2,8,18,.85);border:1px solid var(--line);font-size:22px;padding:4px 8px;clip-path:none}
+.secret{font-family:var(--mono);font-size:18px;letter-spacing:.1em;background:rgba(2,8,18,.9);border:1px dashed var(--accent);border-radius:3px;padding:9px 11px;margin-top:8px;word-break:break-all;color:var(--accent)}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+/* ---------------- readouts */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:rgba(2,8,18,.8);border:1px solid var(--line);border-top:2px solid rgba(34,211,238,.5);border-radius:3px;padding:9px 11px}
+.stat .k{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+.stat .v{font-family:var(--disp);font-size:18px;font-weight:700;margin-top:4px;color:#eaf6ff}
+.big{font-family:var(--disp);font-size:30px;font-weight:800;color:var(--accent);line-height:1.15;text-shadow:var(--glow)}
+.levels{display:flex;gap:5px;margin:10px 0 4px}
+.levels span{flex:1;height:8px;border-radius:1px;background:#0c2235;transform:skewX(-20deg)}
+.levels span.done{background:var(--accent);box-shadow:var(--glow)}.levels span.now{background:#155e75;box-shadow:0 0 0 1px var(--accent) inset;animation:pulse 1.6s infinite}
+.feed{list-style:none;padding:0;margin:0;font-family:var(--mono)}
+.feed li{display:flex;justify-content:space-between;gap:10px;padding:7px 4px;border-bottom:1px dashed var(--line);font-size:15px}
+.feed li .r{color:var(--muted);font-size:12px}
+.ok{color:var(--good)}.no{color:var(--bad)}
+.qa{border-bottom:1px dashed var(--line);padding:10px 0;font-size:14px}
+.qa .p{color:var(--text)}.qa .m{color:var(--muted);font-family:var(--mono);font-size:12px;margin-top:4px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y}
+.chart .axis{fill:var(--muted);font-size:11px;font-family:var(--mono)}.chart .gridl{stroke:#0f2a40;stroke-width:1}
+.tip{position:absolute;pointer-events:none;background:rgba(2,8,18,.96);border:1px solid var(--accent);border-radius:3px;padding:6px 9px;font-size:12px;white-space:nowrap;display:none;color:var(--text);font-family:var(--mono);box-shadow:var(--glow)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin:2px 0 6px;flex-wrap:wrap;font-family:var(--mono)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.skill{display:grid;grid-template-columns:180px 1fr 48px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.skill .track{height:10px;background:#0c2235;border-radius:1px;overflow:hidden}.skill .fill{height:100%;background:linear-gradient(90deg,#0e7490,var(--accent));box-shadow:var(--glow)}
+@media(max-width:500px){.skill{grid-template-columns:120px 1fr 40px;font-size:12px}}
+.heat{border-collapse:collapse;margin-top:10px;font-family:var(--mono)}
+.heat td,.heat th{width:30px;height:28px;text-align:center;font-size:13px;border:1px solid #06101f}
+.heat th{color:var(--muted);font-weight:600}
+.progress{height:8px;background:#0c2235;border-radius:1px;overflow:hidden;margin:10px 0}.progress div{height:100%;background:linear-gradient(90deg,#0e7490,var(--accent));box-shadow:var(--glow)}
+.round{border:1px solid var(--line);border-radius:3px;padding:10px 12px;margin-top:10px;background:rgba(2,8,18,.8)}
+.round h3{margin:0 0 6px;font-size:14px}.round ul{margin:6px 0 0;padding-left:18px;font-family:var(--mono);font-size:12px;color:#b9cce0}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-family:var(--mono);letter-spacing:.04em}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1;min-width:110px}.row input,.row select{width:100%}
+.msg{font-size:13px;margin-top:8px;min-height:18px}
+.pill{font-family:var(--mono);font-size:11px;letter-spacing:.08em;padding:4px 10px;border-radius:2px;background:rgba(34,211,238,.1);color:var(--accent);border:1px solid rgba(34,211,238,.5);text-transform:uppercase}
+.pill.warn{background:rgba(251,191,36,.08);color:var(--warn);border-color:#854d0e}.pill.off{background:#0b1626;color:var(--muted);border-color:#25415a}
+table.t{border-collapse:collapse;font-size:13px;width:100%}.t td,.t th{padding:6px 6px;border-bottom:1px dashed var(--line);text-align:left}.t th{color:var(--muted);font-weight:600;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+code{background:rgba(2,8,18,.9);border:1px solid var(--line);padding:2px 6px;border-radius:2px;font-size:12px;font-family:var(--mono);color:#a5f3fc}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:22px;font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase}footer a{color:var(--accent)}
+.hide{display:none!important}
+/* ---------------- the chat: talking to the robot */
+.chatlog{display:flex;flex-direction:column;gap:12px;max-height:62vh;overflow-y:auto;padding:6px 4px}
+.bubble{position:relative;max-width:85%;padding:11px 14px;border-radius:3px;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble.you{align-self:flex-end;background:linear-gradient(135deg,rgba(139,92,246,.22),rgba(76,29,149,.18));border:1px solid rgba(139,92,246,.5);border-right:3px solid var(--accent2)}
+.bubble.ai{align-self:flex-start;background:linear-gradient(135deg,rgba(9,30,52,.95),rgba(4,14,28,.95));border:1px solid var(--line2);border-left:3px solid var(--accent);box-shadow:-4px 0 14px -6px rgba(34,211,238,.6)}
+.bubble.ai::before{content:"◉ PI·AI";display:block;font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--accent);margin-bottom:5px;opacity:.85}
+.bubble.you::before{content:"YOU ◉";display:block;text-align:right;font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:#c4b5fd;margin-bottom:5px;opacity:.85}
+.bubble .fix{font-size:12px;color:var(--muted);margin-top:7px;white-space:normal}
+.chatbox{display:flex;gap:8px;margin-top:6px;align-items:stretch}
+.chatwrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;margin-top:8px}
+.chatside{border-right:1px solid var(--line);padding-right:14px;min-width:0}
+#chatlist{max-height:62vh;overflow-y:auto}
+.chatitem{display:block;width:100%;text-align:left;background:transparent;color:var(--text);border:1px solid transparent;border-radius:3px;padding:8px 10px;margin-bottom:4px;font-weight:600;font-size:14px;cursor:pointer;clip-path:none}
+.chatitem:hover{background:rgba(34,211,238,.06);filter:none}
+.chatitem.on{background:rgba(34,211,238,.1);border-color:rgba(34,211,238,.5);color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.chatitem .when{display:block;font-size:10px;color:var(--muted);font-weight:400;margin-top:3px;font-family:var(--mono);letter-spacing:.06em}
+.chathead{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding-bottom:9px;margin-bottom:8px;min-width:0}
+.chathead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--disp);letter-spacing:.06em;font-size:15px}
+.bubble .fix a{color:var(--accent);cursor:pointer}
+.bubble .acts{display:flex;gap:6px;margin-top:9px;white-space:normal;flex-wrap:wrap}
+.bubble .act{background:transparent;border:1px solid var(--line);color:var(--muted);padding:3px 9px;font-size:11px;border-radius:2px;font-weight:600;clip-path:none;font-family:var(--mono);letter-spacing:.04em}
+.bubble .act:hover{color:var(--accent);border-color:var(--accent);filter:none}
+.bubble details.steps{margin-top:7px;font-size:13px;color:var(--muted);white-space:normal}
+.bubble details.steps summary{cursor:pointer}
+.bubble details.steps ol{margin:6px 0 0;padding-left:20px}
+.cursor{display:inline-block;width:.55em;height:1.05em;vertical-align:-2px;background:var(--accent);box-shadow:var(--glow);animation:blink 1s steps(1) infinite;color:transparent;margin-left:2px}
+@keyframes blink{50%{opacity:0}}
+@media (max-width:760px){.chatwrap{grid-template-columns:1fr}.chatside{border-right:0;padding-right:0;border-bottom:1px solid var(--line);padding-bottom:10px}#chatlist{max-height:180px}}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.pair .opt{border:1px solid var(--line);border-radius:3px;padding:9px 11px;background:rgba(2,8,18,.85);white-space:pre-wrap}
+.pair .opt b{display:block;color:var(--accent);font-size:10px;margin-bottom:5px;font-family:var(--mono);letter-spacing:.2em;text-transform:uppercase}
+.bubble.wide{max-width:100%;width:100%}
+.suggest{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:85%}
+.chip{background:rgba(6,16,31,.9);border:1px solid rgba(34,211,238,.35);color:var(--text);border-radius:3px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;text-align:left;clip-path:none}
+.chip:hover{border-color:var(--accent);color:var(--accent);box-shadow:var(--glow);filter:none}
+@media (max-width:600px){.pair{grid-template-columns:1fr}}
+.chatbox textarea{flex:1;resize:vertical;min-height:48px;padding:10px 12px;border-radius:3px;border:1px solid var(--line);background:rgba(2,8,18,.92);color:var(--text);font:inherit;font-size:15px;outline:none}
+#chatsend,#chatstop{min-width:86px;font-family:var(--disp);letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+/* ---------------- start-up screen */
+#boot{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;transition:opacity .45s}
+#boot.done{opacity:0;pointer-events:none}
+#boot pre{font-family:var(--mono);color:var(--accent);font-size:14px;line-height:1.7;text-shadow:var(--glow);margin:0;min-width:300px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:760px){header{position:static}}
+@media (max-width:560px){header{padding:10px 12px}header h1{font-size:16px}.brand svg{width:34px;height:34px}.tabs button{padding:8px 9px;font-size:10px}.tabs button i{display:none}}
+/* ---------------- smart home extras */
+.state{font-family:var(--disp);font-size:34px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:1.1}
+.state.disarmed{color:var(--muted)}.state.leaving,.state.checking{color:var(--warn);text-shadow:0 0 14px rgba(251,191,36,.5)}
+.state.armed{color:var(--good);text-shadow:0 0 14px rgba(74,222,128,.5)}.state.alarm{color:var(--bad);text-shadow:0 0 18px rgba(251,113,133,.8);animation:pulse .6s infinite}
+.big-buttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.big-buttons button{flex:1;min-width:130px;padding:13px;font-size:15px;font-family:var(--disp);letter-spacing:.1em}
+button.danger{background:linear-gradient(180deg,#fb7185,#e11d48);color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.lcd{display:inline-block;background:#1d3fb8;border:6px solid #0b6b3a;border-radius:4px;padding:8px 12px;box-shadow:inset 0 0 18px rgba(0,0,0,.6),0 0 0 2px #063,0 0 16px rgba(34,211,238,.25)}
+.lcd div{font-family:var(--mono);font-size:22px;color:#e8f1ff;letter-spacing:.12em;white-space:pre;line-height:1.25;text-shadow:0 0 6px rgba(200,220,255,.6)}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
+.part{background:rgba(2,8,18,.8);border:1px solid var(--line);border-radius:3px;padding:9px 10px;font-size:13px}
+.part .k{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+.part .v{margin-top:5px;font-weight:700;display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;background:#1e293b;display:inline-block;border:1px solid #334155}
+.dot.on.green{background:#4ade80;box-shadow:0 0 10px #4ade80}.dot.on.red{background:#fb7185;box-shadow:0 0 10px #fb7185}
+.dot.on.white{background:#fff;box-shadow:0 0 10px #fff}
+.radar{position:relative;height:26px;background:linear-gradient(90deg,rgba(251,113,133,.35),rgba(251,191,36,.3) 25%,rgba(74,222,128,.25) 60%,rgba(2,8,18,.6));border:1px solid var(--line);border-radius:2px;margin-top:8px}
+.radar i{position:absolute;top:-4px;width:4px;height:32px;background:#fff;box-shadow:0 0 10px #fff;transition:left .3s}
+.log{max-height:340px;overflow-y:auto;font-family:var(--mono);font-size:12px}
+.log div{padding:5px 2px;border-bottom:1px dashed var(--line);display:flex;gap:10px}.log .t{color:var(--muted);flex:none}
+.log .security{color:#fda4af}.log .camera{color:#a5b4fc}.log .door{color:#67e8f9}.log .trash{color:#86efac}.log .phone{color:#fcd34d}
+.codepad{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.codepad button{min-width:46px;font-size:18px}
+.codeseq{font-family:var(--mono);font-size:24px;letter-spacing:.3em;color:var(--accent);min-height:34px;margin-top:8px}
+.snap{max-width:100%;border:1px solid var(--line2);border-radius:3px;margin-top:10px}
+.person{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}.person b{flex:1}
+.test button{margin:3px 4px 3px 0}
+.colors{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+@media (max-width:560px){.sys{white-space:normal;flex-wrap:wrap;row-gap:2px}.brand{flex:1 1 100%}.lcd div{font-size:17px}}.colors button{width:34px;height:34px;padding:0;border:1px solid var(--line);clip-path:none}
+</style>
+</head>
+<body>
+<div id="boot" aria-hidden="true"><pre id="bootlog"></pre></div>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M6 22 24 7l18 15" fill="none" stroke="#22d3ee" stroke-width="2.4" stroke-linejoin="round"/>
+      <rect x="11" y="20" width="26" height="22" rx="3" fill="#06142a" stroke="#22d3ee" stroke-width="2"/>
+      <rect class="eye" x="16" y="25" width="6" height="6" rx="1.5" fill="#22d3ee"/><rect class="eye" x="26" y="25" width="6" height="6" rx="1.5" fill="#22d3ee"/>
+      <rect x="18" y="34" width="12" height="3" rx="1.5" fill="#8b5cf6"/>
+      <circle cx="24" cy="4" r="2.4" fill="#22d3ee"><animate attributeName="opacity" values="1;.3;1" dur="1.6s" repeatCount="indefinite"/></circle>
+    </svg>
+    <div><h1>PI<span>·</span>HOME</h1><div class="sys"><span class="led" id="led"></span><span id="sysline">SMART HOME</span> · <span id="clock">ONLINE</span></div></div>
+  </div>
+  <div class="tabs"><button id="tab-home" class="on"><i>01</i>Home</button><button id="tab-security"><i>02</i>Security</button><button id="tab-weather"><i>03</i>Weather</button><button id="tab-faces"><i>04</i>Faces</button><button id="tab-settings"><i>05</i>Settings</button></div>
+</header>
+
+<!-- ============================================================ signing in -->
+<main id="page-login" class="hide">
+  <section class="card full"><div class="authbox">
+    <div class="step" id="loginstep">ACCESS CONTROL</div>
+    <h3 id="logintitle">Sign in</h3>
+    <p class="muted" id="loginhelp">Type the house password.</p>
+    <label for="pw">House password</label><input type="password" id="pw" class="field" autocomplete="current-password">
+    <div id="pw2box" class="hide"><label for="pw2">Again</label><input type="password" id="pw2" class="field" autocomplete="new-password"></div>
+    <button class="go" id="logingo">Sign in</button>
+    <div class="err" id="loginerr"></div>
+  </div></section>
+</main>
+
+<!-- ============================================================ 01 home -->
+<main id="page-home">
+  <section class="card">
+    <h2>🛡️ Security</h2>
+    <div class="state" id="hstate">-</div>
+    <div class="muted" id="hstate2" style="margin-top:6px">-</div>
+    <div class="big-buttons"><button id="harm">Arm</button><button id="hdisarm" class="danger">Disarm</button></div>
+    <div class="bar"><span class="muted">🚪 Door: <b id="hdoor" style="color:var(--text)">-</b></span><button class="ghost small" id="hlock">Lock</button><button class="ghost small" id="hunlock">Unlock</button>
+      <span class="muted" style="margin-left:12px">🗑️ Lid: <b id="hlid" style="color:var(--text)">-</b></span><button class="ghost small" id="hlidopen">Open</button></div>
+  </section>
+  <section class="card">
+    <h2>📟 The LCD right now</h2>
+    <div class="lcd"><div id="lcd1"></div><div id="lcd2"></div></div>
+    <p class="muted" style="font-size:13px">The joystick flicks through its pages. Press it to type your secret code.</p>
+  </section>
+  <section class="card full">
+    <h2>📡 Sensors</h2>
+    <div class="tiles" id="tiles"></div>
+  </section>
+  <section class="card full" id="boardcard">
+    <h2>🔌 What every part is doing</h2>
+    <div class="board" id="board"></div>
+  </section>
+  <section class="card full hide" id="testcard">
+    <h2>🧪 Test panel (pretend parts)</h2>
+    <p class="muted" style="margin-top:0">Test mode: no real parts. Use these to try everything.</p>
+    <div class="test"><b class="muted">Things happen:</b><br>
+      <button class="ghost small" data-test="hand">✋ Hand over the trash can</button><button class="ghost small" data-test="person">🚶 Someone walks up</button>
+      <button class="ghost small" data-test="motion">👀 Motion</button><button class="ghost small" data-test="dark">🌙 Day / night</button><button class="ghost small" data-test="smoke">💨 Smoky air (90 s)</button></div>
+    <div class="test" style="margin-top:8px"><b class="muted">The camera sees:</b> <span id="testsees"></span></div>
+    <div class="test" style="margin-top:8px"><b class="muted">Joystick:</b><br>
+      <button class="ghost small" data-test="up">↑</button><button class="ghost small" data-test="down">↓</button><button class="ghost small" data-test="left">←</button><button class="ghost small" data-test="right">→</button><button class="ghost small" data-test="press">● press</button></div>
+  </section>
+  <section class="card full">
+    <h2>📜 What happened</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+
+<!-- ============================================================ 02 security -->
+<main id="page-security" class="hide">
+  <section class="card">
+    <h2>📏 How close (ultrasonic)</h2>
+    <div class="big" id="sdist">-</div>
+    <div class="radar"><i id="sradar" style="left:100%"></i></div>
+    <p class="muted" style="font-size:13px">While the alarm is checking, the RGB light shows this too: green far away, yellow closer than <span id="snear1">120</span> cm, red closer than <span id="snear2">50</span> cm. While it's disarmed, the same sensor opens the trash can.</p>
+  </section>
+  <section class="card">
+    <h2>🎥 Camera</h2>
+    <div id="sface" class="muted">Nothing checked yet.</div>
+    <img id="ssnap" class="snap hide" alt="The latest camera snapshot">
+    <p class="muted" style="font-size:13px">Snapshots stay on the Pi (encrypted). Phone alerts are text only.</p>
+  </section>
+  <section class="card">
+    <h2>💡 Lights</h2>
+    <div class="bar" style="margin-top:0"><span class="muted">Floodlight (relay + LED strip):</span><button class="ghost small" id="lflood">Turn on</button></div>
+    <div class="bar"><span class="muted">Night light:</span><button class="ghost small" data-night="auto">Auto</button><button class="ghost small" data-night="on">On</button><button class="ghost small" data-night="off">Off</button></div>
+  </section>
+  <section class="card">
+    <h2>🌈 RGB light</h2>
+    <div class="bar" style="margin-top:0"><button class="ghost" id="lamp">Turn on</button><span class="dot" id="lampdot" style="width:28px;height:28px"></span></div>
+    <label for="lampcolor">Color</label>
+    <div class="bar" style="margin-top:4px"><input type="color" id="lampcolor" value="#ffb46b" style="width:64px;height:40px"><div class="colors" id="lcolors" style="margin-top:0"></div></div>
+    <label for="lampbright">Brightness: <b id="lampval" style="color:var(--text)">60%</b></label>
+    <input type="range" id="lampbright" min="0" max="100" value="60" style="width:100%;accent-color:var(--accent)">
+    <p class="muted" style="font-size:13px">When the alarm needs the RGB LED (flashing red, or the "how close" colors), it borrows it, then gives your light back.</p>
+  </section>
+  <section class="card">
+    <h2>📱 Phone alerts</h2>
+    <p class="muted" style="margin-top:0">Install the free <b>ntfy</b> app and subscribe to this topic. It's secret, like a password, so don't show it in videos.</p>
+    <div class="secret" id="stopic">-</div>
+  </section>
+</main>
+
+<!-- ============================================================ 03 weather -->
+<main id="page-weather" class="hide">
+  <section class="card full"><h2>🌡️ Temperature (last 24 h)</h2><div class="chart" id="wtemp"></div></section>
+  <section class="card"><h2>💧 Humidity</h2><div class="chart" id="whum"></div></section>
+  <section class="card"><h2>🌫️ Air (100 = cleanest seen)</h2><div class="chart" id="wair"></div></section>
+  <section class="card full"><h2>☀️ Light level (%)</h2><div class="chart" id="wlight"></div>
+    <p class="muted" style="font-size:13px">The MQ-135 can't measure exact gas amounts without careful lab calibration, so it compares the air to the cleanest air it has seen. It needs a few minutes to warm up (and 1 to 2 days the very first time).</p></section>
+</main>
+
+<!-- ============================================================ 04 faces -->
+<main id="page-faces" class="hide">
+  <section class="card">
+    <h2>🙂 Safe faces</h2>
+    <div id="flist"></div>
+    <label for="fname">Add a person</label><input type="text" id="fname" class="field" maxlength="30" placeholder="their name">
+    <div class="check"><input type="checkbox" id="fconsent"><label for="fconsent" style="margin:0">They said yes to having their face added</label></div>
+    <div class="bar"><button id="fadd">📸 Look at the camera (6 s)</button></div>
+    <div class="err" id="fmsg"></div>
+    <div class="note">The Pi saves a "face fingerprint" (a list of numbers), not a photo, and keeps it encrypted. Only add people who said yes, and point the camera inside your home.</div>
+  </section>
+  <section class="card">
+    <h2>🧠 Face recognition engine</h2>
+    <div id="fengines"></div>
+    <h2 style="margin-top:18px">🆚 Which engine is better?</h2>
+    <p class="muted" style="margin-top:0">Look at the camera: both engines check the same photos, and you see how long each took and who it thought you were.</p>
+    <button class="ghost" id="fcompare">Compare them</button>
+    <div id="fcomp" style="margin-top:10px"></div>
+  </section>
+</main>
+
+<!-- ============================================================ 05 settings -->
+<main id="page-settings" class="hide">
+  <section class="card setcard">
+    <h2>🕹️ Joystick code</h2>
+    <p class="muted" style="margin-top:0">Your secret code, like a game cheat code. It arms the alarm, and disarms it and unlocks the door. Your current one has <b id="scodelen">6</b> moves.</p>
+    <div class="codepad"><button class="ghost" data-code="up">↑</button><button class="ghost" data-code="down">↓</button><button class="ghost" data-code="left">←</button><button class="ghost" data-code="right">→</button><button class="ghost small" id="scodeclear">Clear</button></div>
+    <div class="codeseq" id="scode"></div>
+    <div class="bar"><button id="scodesave">Save new code</button></div>
+    <div class="err" id="scodemsg"></div>
+  </section>
+  <section class="card setcard">
+    <h2>⚙️ Settings</h2>
+    <label for="sexit">Seconds to leave after arming</label><input type="number" id="sexit" class="field" min="5" max="120">
+    <label for="sentry">Seconds to type the code after motion</label><input type="number" id="sentry" class="field" min="8" max="120">
+    <label for="strash">Trash can opens closer than (cm)</label><input type="number" id="strash" class="field" min="5" max="50">
+    <label for="sdark">It's dark below this light level (%)</label><input type="number" id="sdark" class="field" min="1" max="90">
+    <div class="check"><input type="checkbox" id="svoice"><label for="svoice" style="margin:0">🔊 Talk (through the speaker)</label></div>
+    <div class="check"><input type="checkbox" id="snight"><label for="snight" style="margin:0">🌙 Night light turns on by itself when it's dark</label></div>
+    <div class="bar"><button id="ssave">Save</button></div>
+    <div class="err" id="ssavemsg"></div>
+  </section>
+  <section class="card full">
+    <h2>🔧 Parts check</h2>
+    <div id="sparts"></div>
+    <div class="bar"><button class="ghost" id="slogout">Log out</button></div>
+  </section>
+</main>
+<footer>Pi Smart Home · runs on a Raspberry Pi 5 · a student project</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+let S = null, signedIn = false;
+async function api(p, opt) {
+  const r = await fetch(p, opt); const j = await r.json();
+  if (r.status === 401 && j.login) { signedIn = false; showLogin(j.setup); throw new Error('Please sign in'); }
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+const post = (p, body) => api(p, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+const store = {get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+const ago = t => { const s = Math.round(Date.now() / 1000 - t); return s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : new Date(t * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
+const say = (id, text, ok) => { $(id).textContent = text; $(id).className = ok ? 'good' : 'err'; };
+
+// ---------------------------------------------------------------- tabs
+const TABS = ['home', 'security', 'weather', 'faces', 'settings'];
+let tab = TABS.includes(store.get('htab')) ? store.get('htab') : 'home';
+function setTab(t) {
+  tab = t; store.set('htab', t);
+  TABS.forEach(k => { $('tab-' + k).classList.toggle('on', k === t); $('page-' + k).classList.toggle('hide', k !== t || !signedIn); });
+  $('page-login').classList.toggle('hide', signedIn);
+  if (S) render();
+}
+TABS.forEach(k => $('tab-' + k).onclick = () => setTab(k));
+
+// ---------------------------------------------------------------- signing in
+let setupMode = false;
+function showLogin(setup) {
+  setupMode = !!setup;
+  $('logintitle').textContent = setup ? 'Make a house password' : 'Sign in';
+  $('loginhelp').textContent = setup ? "First time! Pick a password for this smart home (8 or more characters). Anyone on your Wi-Fi can open this page, so this stops them from disarming the alarm or unlocking the door."
+                                     : 'Type the house password.';
+  $('pw2box').classList.toggle('hide', !setup);
+  $('logingo').textContent = setup ? 'Save password' : 'Sign in';
+  setTab(tab);
+}
+$('logingo').onclick = async () => {
+  try {
+    if (setupMode && $('pw').value !== $('pw2').value) throw new Error("The two passwords don't match.");
+    await post(setupMode ? '/api/setup' : '/api/login', {password: $('pw').value});
+    $('pw').value = $('pw2').value = ''; $('loginerr').textContent = ''; signedIn = true; setTab(tab); load();
+  } catch (e) { $('loginerr').textContent = e.message; }
+};
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter' && !setupMode) $('logingo').click(); });
+$('slogout').onclick = async () => { await post('/api/logout'); signedIn = false; showLogin(false); };
+
+// ---------------------------------------------------------------- loading
+async function load() {
+  try { S = await api('/api/state'); signedIn = true; } catch (e) { return; }
+  if ($('page-login').classList.contains('hide') === false || $('page-' + tab).classList.contains('hide')) setTab(tab);
+  render();
+}
+const STATES = {disarmed: 'Disarmed', leaving: 'Arming…', armed: 'Armed', checking: 'Motion!', alarm: 'ALARM'};
+function render() {
+  const s = S, sec = s.security, se = s.sensors;
+  $('led').style.background = sec.state === 'alarm' ? 'var(--bad)' : sec.state === 'disarmed' ? 'var(--good)' : 'var(--warn)';
+  $('sysline').textContent = 'SMART HOME · ' + STATES[sec.state].toUpperCase() + (s.test ? ' · TEST MODE' : '');
+  // home
+  $('hstate').className = 'state ' + sec.state; $('hstate').textContent = STATES[sec.state];
+  const face = sec.face || {};
+  $('hstate2').textContent = sec.state === 'leaving' ? `Armed in ${sec.left} s: time to leave!` : sec.state === 'checking' ? `${sec.left} s to type the code. Camera: ${face.result || 'looking…'}` :
+    sec.state === 'alarm' ? `The alarm is going off! Camera saw: ${face.result || 'nothing'}` : sec.state === 'armed' ? 'Watching for motion.' :
+    sec.locked_for ? `Too many wrong codes: wait ${sec.locked_for} s` : 'The alarm is off.';
+  $('harm').disabled = sec.state !== 'disarmed'; $('hdisarm').disabled = sec.state === 'disarmed';
+  $('hdoor').textContent = s.door; $('hlid').textContent = s.lid ? 'open' : 'closed';
+  $('lcd1').textContent = (s.lcd[0] || '').padEnd(16); $('lcd2').textContent = (s.lcd[1] || '').padEnd(16);
+  const T = se.temp;
+  const tiles = [['Temperature', T == null ? '--' : `${T}°C / ${Math.round(T * 9 / 5 + 32)}°F`], ['Humidity', se.humidity == null ? '--' : se.humidity + '%'],
+    ['Air', se.air == null ? se.air_label : `${se.air_label} (${se.air})`], ['Light', se.light == null ? '--' : `${se.light}% ${se.dark ? '🌙' : '☀️'}`],
+    ['Distance', se.distance == null ? '--' : se.distance + ' cm'], ['Motion', se.motion ? '👀 yes' : 'no'], ['Trash today', s.trash.today], ['Joystick', se.joy]];
+  $('tiles').innerHTML = tiles.map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  const o = s.outputs, L = s.lights;
+  const dot = (on, c) => `<span class="dot ${on ? 'on ' + c : ''}"></span>`;
+  const rgb = o ? o.rgb : null;
+  $('board').innerHTML = [
+    ['Green LED', dot(o ? o.green : s.security.state === 'armed', 'green') + (o ? (o.green ? 'on' : 'off') : '')],
+    ['Red LED', dot(o ? o.red : sec.state === 'alarm', 'red')], ['Night light', dot(L.night, 'white') + (L.night ? 'on' : 'off')],
+    ['RGB LED', rgb ? `<span class="dot" style="background:rgb(${rgb.map(v => Math.round(v * 255)).join(',')});box-shadow:0 0 10px rgb(${rgb.map(v => Math.round(v * 255)).join(',')})"></span>` : '-'],
+    ['Floodlight', dot(L.flood, 'white') + (L.flood ? 'ON' : 'off')], ['Buzzer', o ? (o.tone ? `🔊 ${o.tone} Hz` : 'quiet') : '-'],
+    ['Lid servo', s.lid ? 'open' : 'closed'], ['Door servo', s.door]].map(([k, v]) => `<div class="part"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  $('testcard').classList.toggle('hide', !s.test);
+  if (s.test) {
+    const names = ['nobody', 'stranger', ...s.faces.people.map(p => p.name)];
+    const h = names.map(n => `<button class="ghost small${s.faces.sees === n ? '' : ''}" data-sees="${esc(n)}" style="${s.faces.sees === n ? 'box-shadow:var(--glow);border-color:var(--accent)' : ''}">${n === 'nobody' ? '🚫 nobody' : n === 'stranger' ? '🕵️ a stranger' : '🙂 ' + esc(n)}</button>`).join('');
+    if ($('testsees').dataset.h !== h) { $('testsees').innerHTML = h; $('testsees').dataset.h = h;
+      $('testsees').querySelectorAll('[data-sees]').forEach(b => b.onclick = () => post('/api/test', {what: 'sees:' + b.dataset.sees}).then(load)); }
+  }
+  const logh = s.events.map(e => `<div><span class="t">${new Date(e.t * 1000).toLocaleTimeString()}</span><span class="${esc(e.kind)}">${esc(e.text)}</span></div>`).join('') || '<p class="muted">Nothing yet.</p>';
+  if ($('log').dataset.h !== logh) { $('log').innerHTML = logh; $('log').dataset.h = logh; }
+  // security
+  $('sdist').textContent = se.distance == null ? '--' : se.distance + ' cm';
+  $('sradar').style.left = (se.distance == null ? 100 : Math.min(100, se.distance / 2.5)) + '%';
+  const fr = sec.face;
+  $('sface').innerHTML = fr ? `<b style="color:${fr.result === 'safe face' ? 'var(--good)' : 'var(--bad)'}">${esc(fr.result)}${fr.name ? ': ' + esc(fr.name) : ''}</b>${fr.score != null ? ` · ${Math.round(fr.score * 100)}% match` : ''}${fr.engine ? ` · ${esc(fr.engine)}` : ''}` : 'Nothing checked yet. It checks when there\'s motion while the alarm is armed.';
+  if (fr && fr.snapshot) { const src = '/api/snapshot?id=' + encodeURIComponent(fr.snapshot); if ($('ssnap').dataset.src !== src) { $('ssnap').src = src; $('ssnap').dataset.src = src; } $('ssnap').classList.remove('hide'); }
+  $('lflood').textContent = L.manual_flood ? 'Turn off' : 'Turn on';
+  document.querySelectorAll('[data-night]').forEach(b => b.style.boxShadow = (b.dataset.night === (L.manual_night == null ? 'auto' : L.manual_night ? 'on' : 'off')) ? 'var(--glow)' : '');
+  $('stopic').textContent = s.settings.ntfy_topic;
+  $('lamp').textContent = L.lamp_on ? 'Turn off' : 'Turn on';
+  if (Date.now() - lampEditing > 1500) {                // (don't move the slider while you're dragging it)
+    $('lampcolor').value = L.color; $('lampbright').value = L.brightness; $('lampval').textContent = L.brightness + '%';
+  }
+  const lv = (L.brightness / 100) ** 2, hex = L.color.replace('#', '');
+  const lc = L.lamp_on ? [0, 2, 4].map(i => Math.round(parseInt(hex.substr(i, 2), 16) * Math.max(lv, 0.08))) : null;
+  $('lampdot').style.background = lc ? `rgb(${lc.join(',')})` : '#1e293b'; $('lampdot').style.boxShadow = lc ? `0 0 16px rgb(${lc.join(',')})` : 'none';
+  if (tab === 'weather') drawWeather();
+  if (tab === 'faces') drawFaces();
+  if (tab === 'settings') drawSettings();
+}
+setInterval(() => { if (signedIn) load(); }, 1000);
+
+// ---------------------------------------------------------------- actions
+const act = (p, b) => post(p, b).then(load).catch(e => alert(e.message));
+$('harm').onclick = () => act('/api/security', {action: 'arm'});
+$('hdisarm').onclick = () => act('/api/security', {action: 'disarm'});
+$('hlock').onclick = () => act('/api/door', {action: 'lock'});
+$('hunlock').onclick = () => act('/api/door', {action: 'unlock'});
+$('hlidopen').onclick = () => act('/api/lid', {action: 'open'});
+document.querySelectorAll('[data-test]').forEach(b => b.onclick = () => act('/api/test', {what: b.dataset.test}));
+$('lflood').onclick = () => act('/api/lights', {flood: !S.lights.manual_flood});
+document.querySelectorAll('[data-night]').forEach(b => b.onclick = () => act('/api/lights', {night: b.dataset.night === 'auto' ? 'auto' : b.dataset.night === 'on'}));
+// the RGB light: on/off, any color, and brightness (sent while you drag, but at most 6 times a second)
+const SWATCHES = ['#ffb46b', '#ffffff', '#ff0000', '#ff8800', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#9900ff', '#ff00ff'];
+$('lcolors').innerHTML = SWATCHES.map(c => `<button data-color="${c}" title="${c}" style="background:${c}"></button>`).join('');
+document.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { $('lampcolor').value = b.dataset.color; act('/api/lights', {color: b.dataset.color}); });
+let lampTimer = null, lampEditing = 0;
+function sendLamp(body) { lampEditing = Date.now(); clearTimeout(lampTimer); lampTimer = setTimeout(() => post('/api/lights', body).then(load).catch(e => alert(e.message)), 160); }
+$('lampcolor').oninput = () => sendLamp({color: $('lampcolor').value});
+$('lampbright').oninput = () => { $('lampval').textContent = $('lampbright').value + '%'; sendLamp({brightness: +$('lampbright').value}); };
+$('lamp').onclick = () => act('/api/lights', {lamp_on: !S.lights.lamp_on});
+
+// ---------------------------------------------------------------- weather charts
+function chart(box, points, color, unit) {
+  const W = Math.max(300, box.clientWidth || 600), H = 180, L = 40, R = 10, T = 10, B = 24;
+  const pts = points.filter(p => p[1] != null);
+  if (pts.length < 2) { box.innerHTML = '<p class="muted">Not enough readings yet: one is saved every minute.</p>'; return; }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = (y1 - y0) * 0.1 || 1;
+  const X = v => L + (v - x0) / Math.max(1, x1 - x0) * (W - L - R), Y = v => T + (1 - (v - (y0 - pad)) / (y1 - y0 + 2 * pad)) * (H - T - B);
+  let g = '';
+  for (let i = 0; i <= 3; i++) { const v = y0 - pad + (y1 - y0 + 2 * pad) * i / 3; g += `<line class="gridl" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="axis" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(v < 10 ? 1 : 0)}</text>`; }
+  for (const t of [x0, (x0 + x1) / 2, x1]) g += `<text class="axis" x="${X(t)}" y="${H - 6}" text-anchor="middle">${new Date(t * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</text>`;
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}<path d="${d}" fill="none" stroke="${color}" stroke-width="2.2"/></svg><div class="muted" style="font-size:12px">Now: ${ys[ys.length - 1]}${unit}</div>`;
+}
+function drawWeather() {
+  const h = S.history;
+  chart($('wtemp'), h.map(r => [r[0], r[1]]), '#22d3ee', '°C'); chart($('whum'), h.map(r => [r[0], r[2]]), '#818cf8', '%');
+  chart($('wair'), h.map(r => [r[0], r[3]]), '#fbbf24', ''); chart($('wlight'), h.map(r => [r[0], r[4]]), '#f472b6', '%');
+}
+
+// ---------------------------------------------------------------- faces
+function drawFaces() {
+  const f = S.faces;
+  const ph = f.people.map(p => `<div class="person">🙂 <b>${esc(p.name)}</b><span class="muted" style="font-size:12px">${p.engines.join(', ')}</span><button class="ghost small" data-remove="${esc(p.name)}">Remove</button></div>`).join('') || '<p class="muted">No safe faces yet.</p>';
+  if ($('flist').dataset.h !== ph) { $('flist').innerHTML = ph; $('flist').dataset.h = ph;
+    $('flist').querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { if (confirm('Remove ' + b.dataset.remove + "'s face?")) act('/api/faces/remove', {name: b.dataset.remove}); }); }
+  const eh = ['deepface', 'opencv'].map(e => `<div class="check"><input type="radio" name="feng" value="${e}" id="feng-${e}"${f.engine === e ? ' checked' : ''}><label for="feng-${e}" style="margin:0">${e === 'deepface' ? 'DeepFace (Facenet512): the main one' : 'OpenCV (YuNet + SFace): lighter and faster'} · <span style="color:${['ok', 'pretend'].includes(f.status[e]) ? 'var(--good)' : 'var(--warn)'}">${esc(f.status[e])}</span></label></div>`).join('') +
+    `<div class="muted" style="font-size:13px;margin-top:8px">Camera: ${esc(f.status.camera)} · Fingerprints encrypted: ${f.status.encrypted ? 'yes ✅' : 'no ⚠️'}</div>`;
+  if ($('fengines').dataset.h !== eh) { $('fengines').innerHTML = eh; $('fengines').dataset.h = eh;
+    document.querySelectorAll('[name=feng]').forEach(r => r.onchange = () => act('/api/settings', {face_engine: r.value})); }
+  const j = f.jobs || {};
+  if (j.enroll) { if (j.enroll.running) say('fmsg', '📸 Look at the camera…', true); else if (!j.enroll.shown) { say('fmsg', (j.enroll.ok ? '✅ ' : '❌ ') + j.enroll.message, j.enroll.ok); } }
+  if (j.compare) $('fcomp').innerHTML = j.compare.running ? '<p class="muted">📸 Look at the camera…</p>' : !j.compare.ok ? `<p class="err">${esc(j.compare.message)}</p>` :
+    '<table class="t"><tr><th>Engine</th><th>Time per photo</th><th>Saw</th></tr>' + Object.values(j.compare.result).map(r => `<tr><td>${esc(r.label)}</td><td>${r.seconds} s</td><td>${esc(r.saw.join(', ') || 'no face')}</td></tr>`).join('') + '</table>';
+}
+$('fadd').onclick = () => post('/api/faces/enroll', {name: $('fname').value, consent: $('fconsent').checked}).then(() => { say('fmsg', '📸 Look at the camera…', true); $('fname').value = ''; $('fconsent').checked = false; }).catch(e => say('fmsg', '❌ ' + e.message));
+$('fcompare').onclick = () => post('/api/faces/compare').then(load).catch(e => alert(e.message));
+
+// ---------------------------------------------------------------- settings
+let newCode = [], settingsShown = false;
+const ARROWS = {up: '↑', down: '↓', left: '←', right: '→'};
+function drawSettings() {
+  $('scodelen').textContent = S.code_length;
+  $('scode').textContent = newCode.map(d => ARROWS[d]).join(' ') || '…';
+  if (!settingsShown) {
+    settingsShown = true; const st = S.settings;
+    $('sexit').value = st.exit_delay; $('sentry').value = st.entry_delay; $('strash').value = st.trash_open_cm; $('sdark').value = st.dark_below;
+    $('svoice').checked = st.voice; $('snight').checked = st.auto_night_light;
+  }
+  const ph = Object.entries(S.parts).sort().map(([k, v]) => `<div class="person"><b>${esc(k)}</b><span style="color:${['ok', 'pretend'].includes(v) ? 'var(--good)' : 'var(--warn)'};font-size:13px">${esc(v)}</span></div>`).join('');
+  if ($('sparts').dataset.h !== ph) { $('sparts').innerHTML = ph; $('sparts').dataset.h = ph; }
+}
+document.querySelectorAll('[data-code]').forEach(b => b.onclick = () => { if (newCode.length < 8) newCode.push(b.dataset.code); drawSettings(); });
+$('scodeclear').onclick = () => { newCode = []; drawSettings(); };
+$('scodesave').onclick = () => post('/api/settings', {code: newCode}).then(() => { say('scodemsg', '✅ Saved. Remember it!', true); newCode = []; load(); }).catch(e => say('scodemsg', '❌ ' + e.message));
+$('ssave').onclick = () => post('/api/settings', {exit_delay: +$('sexit').value, entry_delay: +$('sentry').value, trash_open_cm: +$('strash').value,
+  dark_below: +$('sdark').value, voice: $('svoice').checked, auto_night_light: $('snight').checked}).then(() => say('ssavemsg', '✅ Saved', true)).catch(e => say('ssavemsg', '❌ ' + e.message));
+
+// ---------------------------------------------------------------- start-up screen, clock, start
+(function boot() {
+  const box = $('boot'); let seen = false;
+  try { seen = sessionStorage.getItem('booted') === '1'; sessionStorage.setItem('booted', '1'); } catch (e) {}
+  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { box.remove(); return; }
+  const lines = ['> PI·HOME SMART HOME SYSTEM', '> sensors ................. OK', '> security ................ OK', '> camera .................. OK', '> ALL SYSTEMS ONLINE'];
+  let k = 0;
+  const t = setInterval(() => { $('bootlog').textContent = lines.slice(0, ++k).join('\n') + (k < lines.length ? '\n> _' : '');
+    if (k >= lines.length) { clearInterval(t); setTimeout(() => { box.classList.add('done'); setTimeout(() => box.remove(), 500); }, 350); } }, 140);
+  box.onclick = () => box.remove();
+})();
+setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'}); }, 1000);
+setTab(tab); load();
+</script>
+</body>
+</html>

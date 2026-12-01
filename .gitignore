@@ -1,0 +1,6 @@
+data/
+config.json
+venv/
+__pycache__/
+*.pyc
+*.tmp
