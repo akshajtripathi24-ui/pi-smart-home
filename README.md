@@ -2,6 +2,8 @@
 
 **A smart home system on a Raspberry Pi 5:** an automatic trash can, a security system that recognizes safe faces, a servo door lock, a weather and air station, a color-changing light, and a joystick for a secret code and a game. All of it is controlled from a website in a robot control-panel style.
 
+**🌐 Project page, with a simulator you can play with: https://akshajtripathi24-ui.github.io/pi-smart-home/**
+
 ![The Pi Smart Home website: the alarm, a live copy of the LCD, every sensor and what every part is doing](docs/images/website-home.jpg)
 
 It grew out of three of my earlier projects, starting with my very first one, the **automatic trash can**. They all move onto one Raspberry Pi 5, with a lot more added (see [where it came from](#where-it-came-from)).
