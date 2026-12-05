@@ -28,7 +28,7 @@ Two boards do the work, and **you don't need to buy anything:**
 
 **Why the two resistors?** The echo pin sends back **5 V**, but the Pi's pins only take **3.3 V**. The resistors make a *voltage divider*: 5 V × 20 / (10 + 20) = **3.3 V**. These are the same 10k + 20k you used on the weather station. (No 20 kΩ? Two 10 kΩ in a row make one.)
 
-**Put them on the Pi's breadboard, not in the wires.** A divider needs a middle joint that also goes to GND. Two resistors hanging in a line of jumper wires have no middle joint, so they can't turn 5 V into 3.3 V, and their bare legs can touch other wires. Use two empty rows, A and B:
+**Put them on the Pi's breadboard, not in the wires.** A divider needs a middle joint that also goes to GND. Two resistors hanging in a line of jumper wires have no middle joint, so they can't turn 5 V into 3.3 V, and their bare legs can touch other wires. Use two empty rows, A and B, past the end of the T-Cobbler. The rows right next to the T-Cobbler aren't empty: each one belongs to a pin (GND, GPIO25, CE0…), so a resistor leg there connects to that pin.
 1. **Echo** (a plain long wire from the trash can) → **row A**.
 2. **10 kΩ**: one leg in row A, the other in row B.
 3. **GPIO24** → **row B**.
