@@ -86,7 +86,7 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | PIR | **GPIO17** |
 | Buzzer | **GPIO26** |
 | Green / red / night-light LED | **GPIO5** / **GPIO6** / **GPIO25** |
-| RGB LED (R, G, B) | **GPIO16**, **GPIO20**, **GPIO7** |
+| RGB LED (R, G, B) | **GPIO16**, **GPIO20**, **GPIO7** (marked **CE1** on some T-Cobblers) |
 | Relay (jumper on **H**) | **GPIO22** |
 | Arduino Uno | Any **USB** port |
 

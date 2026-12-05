@@ -1,7 +1,7 @@
 # 1. Wiring
 
 Two boards do the work, and **you don't need to buy anything:**
-- **The T-Cobbler** (the Pi's pins) on the breadboard: every part that's just on or off. The T-Cobbler's labels (like `GPIO17`, `#17` or `G17`) are the pin numbers used everywhere in this project.
+- **The T-Cobbler** (the Pi's pins) on the breadboard: every part that's just on or off. The T-Cobbler's labels (like `GPIO17`, `#17` or `G17`) are the pin numbers used everywhere in this project. One pin may be labeled by its other job instead: **GPIO7 is the pin marked `CE1`** (not `CE0`, which is GPIO8).
 - **The Arduino Uno** from your security system, plugged into the Pi with its USB cable. It handles the parts the Pi can't: the **LDR**, the **MQ-135**, the **joystick**, the **DHT22** and the **LCD**.
 
 ![How it all connects](images/how-it-works.svg)
@@ -86,10 +86,16 @@ The Arduino doesn't decide anything. It measures, shows text on the LCD, and sen
 
 **Give the servos their own 5 V.** Moving servos pull big bursts of current, which can crash the Pi. Your **HW-131** breadboard power module (from the weather station), plugged into a USB phone charger, makes a separate 5 V rail. **Join its GND to the Pi's GND.** If you have a big capacitor (470–1000 µF, Arduino kits often have one), put it across the servo rail to smooth the bursts. The **−** stripe goes to GND.
 
+**Is the HW-131 on the Arduino's breadboard?** That's fine, as long as its 5 V and the Uno's 5 V never share a rail. It plugs into the rails on both sides, and each side has its own yellow jumper:
+- On the side where the Uno's 5V wire goes, **pull the jumper off**, so the HW-131 doesn't power that rail.
+- On the other side, put the jumper on **5V**. That rail is for the servos only.
+
+Its GND joins the Uno's GND through that breadboard's blue rails, which already join the Pi's.
+
 ## 5. Buzzer, LEDs and the RGB LED
 - **Buzzer** (passive): + → GPIO26, − → GND.
 - **LEDs**: GPIO → **220 Ω** → long leg. Short leg → GND. Green = GPIO5, red = GPIO6, white night light = GPIO25. Every LED needs its own resistor.
-- **RGB LED** (4 legs; the longest is the shared one): R → 220 Ω → GPIO16, G → 220 Ω → GPIO20, B → 220 Ω → GPIO7. The longest leg goes to:
+- **RGB LED** (4 legs; the longest is the shared one): R → 220 Ω → GPIO16, G → 220 Ω → GPIO20, B → 220 Ω → GPIO7 (marked **CE1** on some T-Cobblers). The longest leg goes to:
   - **GND** if it's *common cathode* (the usual kind);
   - **3V3** if it's *common anode*. Then add `"rgb_common_cathode": false` to `config.json`.
 
@@ -108,7 +114,7 @@ Your relay has a **12 V coil** (it says SRD-**12**VDC-SL-C), so the 12 V battery
 | COM | Battery **+** |
 | NO | LED strip **+** |
 
-**LED strip:** **+** → the relay's NO, and **W** (white) → battery **−**. Leave R, G and B unconnected. When the relay clicks, the strip lights up white, like a real security floodlight.
+**LED strip:** **+** → the relay's NO, and **W** (white) → battery **−**. **On most RGBW strips, the black wire is +** (yours is labeled `DC12V+`), and there's no ground wire: the white wire is where the white light's current comes back. So **black → NO** and **white → battery −**. Leave R, G and B unconnected. When the relay clicks, the strip lights up white, like a real security floodlight.
 
 - **Cut a short piece of strip** (30–50 cm, only at the marked cut lines). A whole reel pulls more current than AA batteries can give.
 - **Check it says 12V.** A 24 V strip would barely glow on 12 V.
