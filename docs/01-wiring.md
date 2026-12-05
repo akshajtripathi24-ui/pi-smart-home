@@ -28,6 +28,16 @@ Two boards do the work, and **you don't need to buy anything:**
 
 **Why the two resistors?** The echo pin sends back **5 V**, but the Pi's pins only take **3.3 V**. The resistors make a *voltage divider*: 5 V × 20 / (10 + 20) = **3.3 V**. These are the same 10k + 20k you used on the weather station. (No 20 kΩ? Two 10 kΩ in a row make one.)
 
+**Put them on the Pi's breadboard, not in the wires.** A divider needs a middle joint that also goes to GND. Two resistors hanging in a line of jumper wires have no middle joint, so they can't turn 5 V into 3.3 V, and their bare legs can touch other wires. Use two empty rows, A and B:
+1. **Echo** (a plain long wire from the trash can) → **row A**.
+2. **10 kΩ**: one leg in row A, the other in row B.
+3. **GPIO24** → **row B**.
+4. **20 kΩ**: one leg in row B, the other in the **GND rail**.
+
+Row B is the middle joint: the 10 kΩ comes in, GPIO24 goes out, and the 20 kΩ goes to GND. Swapped, GPIO24 only gets about 1.7 V and misses the echo. Blue resistors have 5 stripes: 10 kΩ is brown-black-black-red, 20 kΩ is red-black-black-red (the last stripe, brown, is the tolerance). Only plain wires go down to the trash can.
+
+![The Echo divider on the breadboard](images/echo-divider.svg)
+
 It's mounted at the trash can. When the alarm is off, it opens the lid. When the alarm is armed, it becomes a "how close" radar instead (put the trash can by the door of your model house).
 
 ## 2. PIR motion sensor (HC-SR501)

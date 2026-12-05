@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="930" viewBox="0 0 540 930" font-family="system-ui, Segoe UI, sans-serif">
+  <rect width="540" height="930" rx="16" fill="#06101f"/>
+  <text x="270" y="44" fill="#f1f8ff" font-size="27" font-weight="800" text-anchor="middle">Put the resistors on the breadboard</text>
+  <text x="270" y="74" fill="#9fb3c8" font-size="16" text-anchor="middle">The Echo divider needs a middle joint that goes to GND</text>
+
+  <!-- NOT like this -->
+  <rect x="20" y="96" width="500" height="196" rx="14" fill="#0b1a30" stroke="#fb7185" stroke-opacity=".55" stroke-width="2"/>
+  <text x="40" y="130" fill="#fb7185" font-size="20" font-weight="800">✗ Not hanging in the wires</text>
+  <g>
+    <path d="M40 196 C 70 190, 100 204, 130 198" stroke="#facc15" stroke-width="5" fill="none"/>
+    <rect x="128" y="190" width="24" height="16" rx="3" fill="#111"/>
+    <line x1="152" y1="198" x2="232" y2="198" stroke="#9ca3af" stroke-width="3"/>
+    <rect x="170" y="190" width="44" height="16" rx="7" fill="#60a5fa"/>
+    <rect x="232" y="190" width="24" height="16" rx="3" fill="#111"/>
+    <path d="M256 198 C 280 210, 305 186, 330 198" stroke="#fb923c" stroke-width="5" fill="none"/>
+    <rect x="330" y="190" width="24" height="16" rx="3" fill="#111"/>
+    <line x1="354" y1="198" x2="434" y2="198" stroke="#9ca3af" stroke-width="3"/>
+    <rect x="372" y="190" width="44" height="16" rx="7" fill="#60a5fa"/>
+    <rect x="434" y="190" width="24" height="16" rx="3" fill="#111"/>
+    <path d="M458 198 C 475 204, 490 192, 505 198" stroke="#facc15" stroke-width="5" fill="none"/>
+  </g>
+  <text x="270" y="244" fill="#cbd5e1" font-size="15.5" text-anchor="middle">In one straight line, nothing goes to GND, so it</text>
+  <text x="270" y="266" fill="#cbd5e1" font-size="15.5" text-anchor="middle">can't turn 5V into 3.3V. And bare legs can touch.</text>
+
+  <!-- LIKE this -->
+  <rect x="20" y="310" width="500" height="372" rx="14" fill="#0b1a30" stroke="#34d399" stroke-opacity=".55" stroke-width="2"/>
+  <text x="40" y="344" fill="#34d399" font-size="20" font-weight="800">✓ On the Pi's breadboard</text>
+  <rect x="40" y="362" width="330" height="226" rx="8" fill="#ece8de"/>
+  <!-- GND rail -->
+  <line x1="60" y1="372" x2="60" y2="578" stroke="#2563eb" stroke-width="3"/>
+  <g fill="#3f3f46">
+    <rect x="74" y="381" width="8" height="8"/><rect x="74" y="403" width="8" height="8"/><rect x="74" y="425" width="8" height="8"/>
+    <rect x="74" y="447" width="8" height="8"/><rect x="74" y="469" width="8" height="8"/><rect x="74" y="491" width="8" height="8"/>
+    <rect x="74" y="513" width="8" height="8"/><rect x="74" y="535" width="8" height="8"/><rect x="74" y="557" width="8" height="8"/>
+  </g>
+  <!-- rows -->
+  <rect x="136" y="417" width="168" height="24" rx="6" fill="#fde68a" opacity=".8"/>
+  <rect x="136" y="505" width="168" height="24" rx="6" fill="#fde68a" opacity=".8"/>
+  <g fill="#3f3f46">
+    <rect x="146" y="425" width="8" height="8"/><rect x="181" y="425" width="8" height="8"/><rect x="216" y="425" width="8" height="8"/><rect x="251" y="425" width="8" height="8"/><rect x="286" y="425" width="8" height="8"/>
+    <rect x="146" y="513" width="8" height="8"/><rect x="181" y="513" width="8" height="8"/><rect x="216" y="513" width="8" height="8"/><rect x="251" y="513" width="8" height="8"/><rect x="286" y="513" width="8" height="8"/>
+  </g>
+  <text x="312" y="434" fill="#44403c" font-size="15" font-weight="800">row A</text>
+  <text x="312" y="522" fill="#44403c" font-size="15" font-weight="800">row B</text>
+  <!-- 10k: row A to row B -->
+  <line x1="220" y1="429" x2="220" y2="517" stroke="#9ca3af" stroke-width="3"/>
+  <circle cx="220" cy="429" r="4" fill="#6b7280"/><circle cx="220" cy="517" r="4" fill="#6b7280"/>
+  <rect x="211" y="451" width="18" height="44" rx="7" fill="#60a5fa"/>
+  <g fill-opacity="1"><rect x="211" y="457" width="18" height="3.5" fill="#7c2d12"/><rect x="211" y="464" width="18" height="3.5" fill="#111"/><rect x="211" y="471" width="18" height="3.5" fill="#111"/><rect x="211" y="478" width="18" height="3.5" fill="#dc2626"/><rect x="211" y="487" width="18" height="3.5" fill="#7c2d12"/></g>
+  <text x="200" y="478" fill="#1f2937" font-size="16" font-weight="800" text-anchor="end">10kΩ</text>
+  <!-- 20k: row B to GND rail -->
+  <line x1="78" y1="517" x2="150" y2="517" stroke="#9ca3af" stroke-width="3"/>
+  <circle cx="78" cy="517" r="4" fill="#6b7280"/><circle cx="150" cy="517" r="4" fill="#6b7280"/>
+  <rect x="92" y="508" width="44" height="18" rx="7" fill="#60a5fa"/>
+  <g><rect x="98" y="508" width="3.5" height="18" fill="#dc2626"/><rect x="105" y="508" width="3.5" height="18" fill="#111"/><rect x="112" y="508" width="3.5" height="18" fill="#111"/><rect x="119" y="508" width="3.5" height="18" fill="#dc2626"/><rect x="128" y="508" width="3.5" height="18" fill="#7c2d12"/></g>
+  <text x="114" y="550" fill="#1f2937" font-size="16" font-weight="800" text-anchor="middle">20kΩ</text>
+  <!-- Echo wire into row A -->
+  <path d="M290 429 C 330 400, 360 396, 392 398" stroke="#facc15" stroke-width="6" fill="none"/>
+  <circle cx="290" cy="429" r="6" fill="#facc15"/>
+  <text x="398" y="396" fill="#facc15" font-size="17" font-weight="800">Echo</text>
+  <text x="398" y="416" fill="#cbd5e1" font-size="13.5">plain long wire</text>
+  <text x="398" y="433" fill="#cbd5e1" font-size="13.5">from the trash can</text>
+  <!-- GPIO24 wire from row B -->
+  <path d="M290 517 C 330 548, 360 556, 392 556" stroke="#fb923c" stroke-width="6" fill="none"/>
+  <circle cx="290" cy="517" r="6" fill="#fb923c"/>
+  <text x="398" y="554" fill="#fb923c" font-size="17" font-weight="800">GPIO24</text>
+  <text x="398" y="574" fill="#cbd5e1" font-size="13.5">on the T-Cobbler</text>
+  <text x="50" y="612" fill="#93c5fd" font-size="14" font-weight="700">↑ GND rail (blue −)</text>
+  <text x="270" y="646" fill="#e2e8f0" font-size="15.5" text-anchor="middle">Row B is the middle joint: the 10kΩ comes in,</text>
+  <text x="270" y="667" fill="#e2e8f0" font-size="15.5" text-anchor="middle">GPIO24 goes out, and the 20kΩ goes to GND.</text>
+
+  <!-- steps -->
+  <g font-size="17" fill="#f1f8ff" font-weight="700">
+    <text x="36" y="720">1. Echo wire → row A</text>
+    <text x="36" y="748">2. 10kΩ: row A → row B</text>
+    <text x="290" y="720">3. GPIO24 wire → row B</text>
+    <text x="290" y="748">4. 20kΩ: row B → GND rail</text>
+  </g>
+  <rect x="20" y="770" width="500" height="138" rx="12" fill="#0b1a30"/>
+  <text x="40" y="800" fill="#fbbf24" font-size="15.5" font-weight="800">Blue resistors have 5 stripes:</text>
+  <text x="40" y="824" fill="#cbd5e1" font-size="15">10kΩ = brown black black red (brown)</text>
+  <text x="40" y="846" fill="#cbd5e1" font-size="15">20kΩ = red black black red (brown)</text>
+  <text x="40" y="874" fill="#cbd5e1" font-size="15">No 20kΩ? Two 10kΩ in a row make one.</text>
+  <text x="40" y="896" fill="#cbd5e1" font-size="15">Only plain wires go down to the trash can.</text>
+</svg>

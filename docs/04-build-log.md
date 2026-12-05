@@ -134,3 +134,7 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 **Problem (found from a photo):** the relay needs +12V in two places: **DC+** powers its coil, and **COM** is what it passes on to the strip. The battery pack only has one red wire, and the jumper from DC+ had been plugged into the ground row, so the relay would never have turned on.
 **Fix:** the DC+ jumper shares the COM screw with the battery's red wire, so there's no 12V on the breadboard at all.
 **Tested:** with the battery switched on, the relay's power light comes on and the strip stays off, as it should until the relay clicks.
+
+### 19. The Echo resistors were hanging in the wires
+**Problem (found from a photo):** the trash can sits on the floor, so the sensor's wires run down the desk leg, and the two Echo resistors had been plugged into the ends of those jumper wires, in one line. A voltage divider needs a middle joint that also goes to GND. In a straight line there isn't one, so GPIO24 would never get the safe 3.3 V. The bare legs could also touch other wires. The guide only listed the connections, not where the resistors go.
+**Fix:** the resistors go on the Pi's breadboard: Echo → row A, 10 kΩ from row A to row B, GPIO24 → row B, 20 kΩ from row B to GND. Only plain wires go down to the trash can. The guide now has these steps and a picture.
