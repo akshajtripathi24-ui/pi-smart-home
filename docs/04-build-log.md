@@ -123,3 +123,14 @@ Every problem that came up while planning and building Pi Smart Home, what cause
   - garbled messages, unplugging it and plugging it back in (with no pretend button press from its restart), and shutting down.
 - **`upload-arduino.sh`** tried out with pretend tools: it pauses the smart home while uploading and starts it again, even when the upload fails.
 - **The 21 website checks again** after the Arduino change.
+
+### 17. Wiring day: labels that didn't match the guide
+**Problems (found while wiring the real parts, from photos):**
+- **GPIO7 wasn't on the T-Cobbler.** Mine prints that pin by its other name, **CE1**. **Fix:** the guide and the wiring card now say "GPIO7 / CE1" (not CE0, which is GPIO8).
+- **The LED strip's black wire is +12V, not ground.** The guide only said "+", and black usually means ground. The strip's listing says black is `DC12V+` and white is the white LEDs, and there's no ground wire at all. **Fix:** the guide now says black → the relay's NO, and white → battery −.
+- **The HW-131 sat on the Arduino's breadboard,** where it plugs into the same rails as the Uno's 5V. Two supplies on one rail can fight each other. **Fix:** the guide now says to pull the HW-131's jumper on the Uno's side, and use the other side for the servos only.
+
+### 18. The relay's DC+ ended up in the ground row
+**Problem (found from a photo):** the relay needs +12V in two places: **DC+** powers its coil, and **COM** is what it passes on to the strip. The battery pack only has one red wire, and the jumper from DC+ had been plugged into the ground row, so the relay would never have turned on.
+**Fix:** the DC+ jumper shares the COM screw with the battery's red wire, so there's no 12V on the breadboard at all.
+**Tested:** with the battery switched on, the relay's power light comes on and the strip stays off, as it should until the relay clicks.
