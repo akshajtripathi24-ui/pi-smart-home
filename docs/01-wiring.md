@@ -33,6 +33,7 @@ Two boards do the work, and **you don't need to buy anything:**
 2. **10 kΩ**: one leg in row A, the other in row B.
 3. **GPIO24** → **row B**.
 4. **20 kΩ**: one leg in row B, the other in the **GND rail**.
+   No 20 kΩ? Use two 10 kΩ with a third empty row, C, between them: row B → 10 kΩ → row C → 10 kΩ → GND. That's three 10 kΩ in total.
 
 Row B is the middle joint: the 10 kΩ comes in, GPIO24 goes out, and the 20 kΩ goes to GND. Swapped, GPIO24 only gets about 1.7 V and misses the echo. Blue resistors have 5 stripes: 10 kΩ is brown-black-black-red, 20 kΩ is red-black-black-red (the last stripe, brown, is the tolerance). Only plain wires go down to the trash can.
 
