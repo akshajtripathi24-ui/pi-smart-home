@@ -214,7 +214,7 @@ class RealHardware:
     def __init__(self, cfg):
         from gpiozero import AngularServo, DigitalInputDevice, DistanceSensor, LED, OutputDevice, PWMOutputDevice, RGBLED
         p = dict(PINS, **cfg.get("pins", {}))
-        self.cfg, self.pin_parts = cfg, {}
+        self.cfg, self.pin_parts, self.pins = cfg, {}, p
         # [closed, open] in degrees. The lid opens to 150, like the original automatic trash can (myServo.write(150)).
         self.angles = cfg.get("angles", {"lid": [0, 150], "door": [0, 90]})
         self.detach_timers = {}
@@ -227,7 +227,18 @@ class RealHardware:
             except Exception as e:                          # (missing or wrongly wired: keep going without it)
                 self.pin_parts[name] = "missing: %s" % str(e)[:80]
                 return None
-        self.sonar = part("ultrasonic", lambda: DistanceSensor(echo=p["echo"], trigger=p["trig"], max_distance=3))
+        class Sonar(DistanceSensor):
+            """gpiozero's DistanceSensor waits for its first 9 echoes before it gives any distance. If the sensor never
+            answers (a loose wire), that wait is forever, and it froze the whole smart home: no LCD text, no readings,
+            no buttons (build log #21). This one never waits (partial=True), and it notes when the last echo came."""
+            heard = 0.0
+
+            def _read(self):                                # (one ping; None means no echo came back)
+                v = super()._read()
+                if v is not None:
+                    self.heard = time.time()
+                return v
+        self.sonar = part("ultrasonic", lambda: Sonar(echo=p["echo"], trigger=p["trig"], max_distance=3, partial=True))
         self.pir = part("pir", lambda: DigitalInputDevice(p["pir"]))
         self.leds = {k: part(k + " LED", lambda k=k: LED(p[k])) for k in ("green", "red", "night")}
         self.rgb_led = part("RGB LED", lambda: RGBLED(*p["rgb"], active_high=cfg.get("rgb_common_cathode", True)))
@@ -238,12 +249,19 @@ class RealHardware:
                        for k in ("lid", "door")}
         self.arduino = ArduinoHelper(cfg.get("arduino_port"))
         self.arduino.searched.wait(8)                       # (give it a moment, so the first parts check is right)
+        for _ in range(10):                                 # (and the ultrasonic up to 1 s for its first echo)
+            if not self.sonar or self.sonar.heard:
+                break
+            time.sleep(0.1)
 
     @property
     def parts(self):
         """Every part and how it's doing (for the parts check on the website). The Arduino's parts are checked live."""
         a = self.arduino
         parts = dict(self.pin_parts)
+        if self.sonar and time.time() - self.sonar.heard > 3:
+            parts["ultrasonic"] = ("not answering: check its 4 wires (VCC to 5V, GND, Trig to GPIO%d, "
+                                   "Echo through the divider to GPIO%d)" % (self.pins["trig"], self.pins["echo"]))
         parts["Arduino helper"] = a.status
         if not a.ok:
             parts["LCD"] = parts["DHT22"] = "waiting for the Arduino"
@@ -260,7 +278,7 @@ class RealHardware:
 
     # ---- sensors
     def distance_cm(self):
-        if not self.sonar:
+        if not self.sonar or time.time() - self.sonar.heard > 1:   # (no echo lately: an old reading could be wrong)
             return None
         d = self.sonar.distance * 100
         return None if d >= 299 else round(d, 1)            # (3 m means "nothing there")

@@ -441,7 +441,7 @@ function render() {
   const dot = (on, c) => `<span class="dot ${on ? 'on ' + c : ''}"></span>`;
   const rgb = o ? o.rgb : null;
   $('board').innerHTML = [
-    ['Green LED', dot(o ? o.green : s.security.state === 'armed', 'green') + (o ? (o.green ? 'on' : 'off') : '')],
+    ['Green LED', dot(o ? o.green : sec.state === 'armed', 'green') + ((o ? o.green : sec.state === 'armed') ? 'on' : 'off')],
     ['Red LED', dot(o ? o.red : sec.state === 'alarm', 'red') + ((o ? o.red : sec.state === 'alarm') ? 'on' : 'off')], ['Night light', dot(L.night, 'white') + (L.night ? 'on' : 'off')],
     ['RGB LED', rgb ? `<span class="dot" style="background:rgb(${rgb.map(v => Math.round(v * 255)).join(',')});box-shadow:0 0 10px rgb(${rgb.map(v => Math.round(v * 255)).join(',')})"></span>` : '-'],
     ['Floodlight', dot(L.flood, 'white') + (L.flood ? 'ON' : 'off')], ['Buzzer', o ? (o.tone ? `🔊 ${o.tone} Hz` : 'quiet') : '-'],

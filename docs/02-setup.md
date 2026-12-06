@@ -37,6 +37,8 @@ cd ~/smarthome && venv/bin/python server.py
 
 It prints a **parts check**: `ok` for every part it found, and why it couldn't use the others. Finding the Arduino takes a few seconds, because opening its USB port restarts it. Then the LCD switches to the home page, and the Uno's **L** light blinks every time the Pi sends it something.
 
+The ultrasonic sensor is checked live: if it doesn't answer, the parts check says `not answering` and names its 4 wires. Everything else keeps working without it (build log #21).
+
 Open `http://pi5.local:8200` (or the Pi's IP address with `:8200`). The first time, it asks you to make a **house password**.
 
 **The LDR, the MQ-135 and the joystick can't be checked automatically,** so check them yourself on the website's **Home** tab:
