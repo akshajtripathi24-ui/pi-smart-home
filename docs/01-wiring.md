@@ -16,6 +16,14 @@ Two boards do the work, and **you don't need to buy anything:**
   - **Never connect the Arduino's 5V to the Pi's 5V rail.** Two power supplies fighting each other can damage both.
 - **Every GND joins together**: the Pi's, the Arduino's, the servo supply's and the 12 V battery's. Run one wire from the Arduino breadboard's blue rail to the Pi breadboard's blue rail. Signals need a shared "zero" to make sense.
 
+**If a cable gets hot, or the Pi restarts by itself, unplug it straight away.** A hot cable means far too much current is flowing, usually because 5V touches GND somewhere. Then check the Pi's power in a Terminal:
+- `vcgencmd get_throttled` should say `throttled=0x0`. Anything else means the voltage dropped.
+- `vcgencmd pmic_read_adc EXT5V_V` should show about 5.0–5.2 V. Below 4.8 V is too low.
+
+To find a short, pull the Uno's 5V and GND wires off its breadboard and plug in just the Arduino. If its cable stays cool, unplug it, put one part back, plug it in again and feel the cable. The part that makes it warm is the one with the short.
+
+**A 3 A power supply** (the boot screen says `max-current 3000`) is enough, as long as the servos have their own power. But the Pi then limits all its USB ports together to 600 mA, so if a USB part won't turn on, unplug one you don't need yet, like the webcam.
+
 ![Wiring cards for every part on the T-Cobbler](images/wiring-pi.svg)
 
 ## 1. HC-SR04 ultrasonic sensor (trash can and "how close")
