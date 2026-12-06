@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""Wiring check: tests the smart home's parts one at a time, and says what to fix.
+
+    python3 wiring-check.py           check every part (it asks you what you see and hear)
+    python3 wiring-check.py pi        only the parts on the Pi
+    python3 wiring-check.py arduino   only the parts on the Arduino
+    python3 wiring-check.py probe     a voltmeter: is a breadboard strip 5V, 3.3V or GND?
+
+A program can't see your wires, so it checks what it can:
+  - it switches each part on and asks you if it worked;
+  - it reads every Pi pin back with pinctrl, which catches a pin shorted to GND or with power on it;
+  - the Arduino measures voltages, so in probe mode it works like a multimeter.
+
+Stop the smart home program first, because it uses the same pins: Ctrl+C in its window, or
+    sudo systemctl stop smarthome
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import hardware  # noqa: E402  (the pin numbers and the Arduino helper, shared with the smart home)
+
+GREEN, RED, YELLOW, BOLD, END = "\033[32m", "\033[31m", "\033[33m", "\033[1m", "\033[0m"
+results = []                                         # (status, part, message)
+
+
+# ---------------------------------------------------------------- talking to the person
+def head(title):
+    print("\n" + BOLD + "== " + title + " ==" + END, flush=True)
+
+
+def say(text):
+    print("  " + text, flush=True)
+
+
+def ask(question):
+    """y = True, n = False, s = None (skip)."""
+    while True:
+        try:
+            a = input("  " + YELLOW + question + " [y/n, s = skip] " + END).strip().lower()
+        except EOFError:
+            return None
+        if a in ("y", "yes"):
+            return True
+        if a in ("n", "no"):
+            return False
+        if a in ("s", "skip"):
+            return None
+
+
+def ok(part, msg=""):
+    results.append(("ok", part, msg))
+    say(GREEN + "OK" + END + (": " + msg if msg else ""))
+
+
+def bad(part, msg):
+    results.append(("problem", part, msg))
+    say(RED + "PROBLEM: " + END + msg.replace("\n", "\n  "))
+
+
+def skipped(part, msg):
+    results.append(("skipped", part, msg))
+    say("skipped: " + msg)
+
+
+# ---------------------------------------------------------------- reading the Pi's pins (pinctrl reads the chip itself)
+def pinctrl(*args):
+    return subprocess.run(["pinctrl"] + [str(a) for a in args], capture_output=True, text=True, timeout=5).stdout
+
+
+def level(pin):
+    """'hi' or 'lo': the voltage that's really on the pin now (pinctrl says e.g. "25: op dh pd | hi // GPIO25")."""
+    s = pinctrl("get", pin)
+    return "hi" if "| hi" in s else "lo" if "| lo" in s else None
+
+
+def drive(pin, on):
+    """Switch a pin on (3.3 V) or off (0 V), then read back what's really on it."""
+    pinctrl("set", pin, "op", "dh" if on else "dl")
+    time.sleep(0.02)
+    return level(pin)
+
+
+def free_test(pin):
+    """Before switching anything on: the Pi's weak pull-down, then its weak pull-up. Nothing connected follows them.
+      'power'  it's high even with the pull-down: something puts 3.3 V or 5 V on it
+      'low'    it's low even with the pull-up: something holds it at GND
+      'free'   it follows the pulls: nothing is driving it"""
+    pinctrl("set", pin, "ip", "pd")
+    time.sleep(0.02)
+    with_down = level(pin)
+    pinctrl("set", pin, "ip", "pu")
+    time.sleep(0.02)
+    with_up = level(pin)
+    pinctrl("set", pin, "ip", "pd")
+    if with_down == "hi":
+        return "power"
+    return "low" if with_up == "lo" else "free"
+
+
+def power_on_pin(part, pin):
+    bad(part, "GPIO%d has power on it, even when it's off: something in its row goes to 3.3V or 5V.\n"
+              "Fix this first: 5 V on a pin can damage the Pi. Turn the Pi off before you move wires." % pin)
+
+
+# ---------------------------------------------------------------- the parts on the Pi
+def check_led(part, pin, colour):
+    head("%s (GPIO%d)" % (part, pin))
+    if free_test(pin) == "power":
+        return power_on_pin(part, pin)
+    if drive(pin, True) == "lo":
+        drive(pin, False)
+        return bad(part, "GPIO%d can't switch on: its row is shorted to GND.\n"
+                         "Look for a wire from that row to GND, or an LED there with no resistor." % pin)
+    seen = ask("Is the %s LED on now?" % colour)
+    drive(pin, False)
+    if seen is None:
+        return skipped(part, "you skipped it")
+    if seen:
+        return ok(part)
+    bad(part, "GPIO%d switches on fine (the Pi read it back: 3.3 V), so it's the LED's own wiring:\n"
+              "1. GPIO%d's row -> 220 ohm resistor -> the LED's LONG leg (the resistor's legs in those two rows)\n"
+              "2. the LED may be in backwards: swap its legs\n"
+              "3. the SHORT leg's row must go to a real GND. Measure it:  python3 wiring-check.py probe" % (pin, pin))
+
+
+def check_rgb(pins, cathode):
+    head("RGB LED (red GPIO%d, green GPIO%d, blue GPIO%d)" % tuple(pins))
+    on, off = (True, False) if cathode else (False, True)
+    if cathode:
+        for pin in pins:
+            if free_test(pin) == "power":
+                return power_on_pin("RGB LED", pin)
+    for pin in pins:
+        drive(pin, off)
+    wrong = []
+    for name, pin in zip(("RED", "GREEN", "BLUE"), pins):
+        if drive(pin, on) == ("lo" if cathode else "hi"):
+            drive(pin, off)
+            wrong.append("%s: GPIO%d can't switch on, its row is shorted to %s" % (name.lower(), pin, "GND" if cathode else "3.3V"))
+            continue
+        seen = ask("Is the RGB LED %s now?" % name)
+        drive(pin, off)
+        if seen is False:
+            wrong.append("%s: check GPIO%d -> 220 ohm -> the %s leg" % (name.lower(), pin, name.lower()))
+        elif seen is None:
+            return skipped("RGB LED", "you skipped it")
+    if not wrong:
+        return ok("RGB LED")
+    msg = "\n".join(wrong)
+    if len(wrong) == 3:
+        msg += ("\nNo colour worked, so check its longest leg first: it goes to GND (common cathode, the usual kind).\n"
+                "If it glows when it should be off, it's common anode: longest leg to 3V3, and add\n"
+                "\"rgb_common_cathode\": false to config.json.")
+    else:
+        msg += "\nIf it showed a different colour, two of its wires are swapped."
+    bad("RGB LED", msg)
+
+
+def check_buzzer(pin):
+    head("Buzzer (GPIO%d)" % pin)
+    if free_test(pin) == "power":
+        return power_on_pin("Buzzer", pin)
+    from gpiozero import PWMOutputDevice
+    bz = PWMOutputDevice(pin, frequency=1000, initial_value=0)
+    try:
+        for f in (1000, 1500, 2000):
+            bz.frequency = f
+            bz.value = 0.5
+            time.sleep(0.25)
+            bz.value = 0
+            time.sleep(0.15)
+    finally:
+        bz.close()
+    heard = ask("Did you hear 3 beeps?")
+    if heard is None:
+        return skipped("Buzzer", "you skipped it")
+    if heard:
+        return ok("Buzzer")
+    bad("Buzzer", "Its + goes to GPIO%d's row and its - to a real GND (measure that row with the probe).\n"
+                  "Some buzzers have + printed on top: that leg goes to GPIO%d." % (pin, pin))
+
+
+def check_relay(pin):
+    head("Relay for the floodlight (GPIO%d)" % pin)
+    if free_test(pin) == "power":
+        return bad("Relay", "GPIO%d has power on it. Is the relay's jumper on L? Put it on H: on L, the relay pushes\n"
+                            "its 12 V back into the Pi's pin. Turn the Pi off before you change it." % pin)
+    if drive(pin, True) == "lo":
+        drive(pin, False)
+        return bad("Relay", "GPIO%d can't switch on: its row is shorted to GND." % pin)
+    say("The relay's coil runs on the 12 V battery pack, so it only clicks if the battery is in.")
+    clicked = ask("Did the relay click (and its little light change)?")
+    drive(pin, False)
+    if clicked is None:
+        return skipped("Relay", "you skipped it")
+    if clicked:
+        return ok("Relay")
+    bad("Relay", "Check: the battery pack is in and switched on, the relay's DC+ and DC- go to the battery,\n"
+                 "IN -> GPIO%d, and its jumper is on H. Still nothing? It may need more than 3.3 V on IN:\n"
+                 "see docs/01-wiring.md, part 6." % pin)
+
+
+def check_pir(pin):
+    head("PIR motion sensor (GPIO%d)" % pin)
+    if free_test(pin) == "free":
+        return bad("PIR", "Nothing is driving GPIO%d: the PIR's OUT doesn't reach GPIO%d's row,\n"
+                          "or the PIR has no power (VCC -> 5V, GND -> GND)." % (pin, pin))
+    say("Now wave your hand in front of it. You have 15 seconds...")
+    end = time.time() + 15
+    while time.time() < end:
+        if level(pin) == "hi":
+            return ok("PIR", "it saw you")
+        time.sleep(0.1)
+    bad("PIR", "It didn't see you. Right after power-on it needs about a minute to warm up, so try again.\n"
+               "Otherwise check VCC -> 5V, OUT -> GPIO%d, GND -> GND, and turn its sensitivity knob up." % pin)
+
+
+def check_ultrasonic(trig, echo):
+    head("Ultrasonic sensor (Trig GPIO%d, Echo GPIO%d)" % (trig, echo))
+    echo_row = free_test(echo)
+    if echo_row == "power":
+        return bad("Ultrasonic", "GPIO%d has power on it. Echo gives 5 V, so it must go through the divider\n"
+                                 "(Echo -> 1k -> GPIO%d's row -> 2k -> GND). Turn the Pi off before you fix it." % (echo, echo))
+    from gpiozero import DistanceSensor
+
+    class Sonar(DistanceSensor):                     # (like the smart home's: never waits forever for an echo)
+        heard = 0.0
+
+        def _read(self):
+            v = super()._read()
+            if v is not None:
+                self.heard = time.time()
+            return v
+    s = Sonar(echo=echo, trigger=trig, max_distance=3, partial=True)
+    try:
+        time.sleep(2)
+        if not s.heard:
+            msg = ("It doesn't answer. Check its 4 wires: VCC -> 5V, GND -> GND, Trig -> GPIO%d,\n"
+                   "Echo -> 1k -> GPIO%d's row -> 2k -> GND." % (trig, echo))
+            if echo_row == "free":
+                msg += "\nGPIO%d's row isn't held at GND by the divider's 2k resistor: is the divider in that row?" % echo
+            return bad("Ultrasonic", msg)
+        say("It answers. Hold your hand about 10 cm in front of it...")
+        end = time.time() + 6
+        while time.time() < end:
+            d = s.distance * 100 if time.time() - s.heard < 1 else None
+            print("\r  Distance: %s     " % ("%.0f cm" % d if d is not None and d < 299 else "nothing in front"), end="", flush=True)
+            time.sleep(0.25)
+        print()
+        right = ask("Did it say about 10 cm while your hand was there?")
+        if right is None:
+            return skipped("Ultrasonic", "you skipped it")
+        if right:
+            return ok("Ultrasonic")
+        bad("Ultrasonic", "It answers, but the distance looked wrong. Point it straight at your hand, with nothing\n"
+                          "closer in front of it (a wire in front of it can echo).")
+    finally:
+        s.close()
+
+
+def check_servos(pins, angles):
+    head("Servos (lid GPIO%d, door GPIO%d)" % (pins["lid"], pins["door"]))
+    say("The servos get their power from the HW-131, not the Pi.")
+    powered = ask("Is the HW-131 plugged into its own wall charger, with its green light on?")
+    if not powered:
+        for name in ("lid", "door"):
+            skipped(name.capitalize() + " servo", "they need the HW-131 powered by its wall charger")
+        return
+    from gpiozero import AngularServo
+    for name in ("lid", "door"):
+        pin = pins[name]
+        closed, opened = angles[name]
+        s = AngularServo(pin, min_angle=0, max_angle=180, min_pulse_width=0.0005, max_pulse_width=0.0024)
+        try:
+            for a in (closed, (closed + opened) / 2, closed):
+                s.angle = a
+                time.sleep(0.7)
+            s.detach()
+        finally:
+            s.close()
+        moved = ask("Did the %s servo move a little and come back?" % name)
+        part = name.capitalize() + " servo"
+        if moved is None:
+            skipped(part, "you skipped it")
+        elif moved:
+            ok(part)
+        else:
+            bad(part, "Its orange (signal) wire -> GPIO%d, red -> the HW-131's 5V strip, brown -> GND.\n"
+                      "The HW-131's GND must also join the Pi's GND, or the signal has nothing to compare to." % pin)
+
+
+# ---------------------------------------------------------------- the parts on the Arduino
+def connect_arduino(cfg):
+    head("Arduino helper (on the Pi's USB)")
+    say("Looking for it (it restarts when the Pi opens its port, so this takes a few seconds)...")
+    a = hardware.ArduinoHelper(cfg.get("arduino_port"))
+    a.searched.wait(9)
+    if not a.ok:
+        bad("Arduino helper", a.status)
+        a.stop = True
+        return None
+    ok("Arduino helper", "found on " + a.port)
+    return a
+
+
+def readings(a, seconds):
+    """The Arduino's readings for a while: a list of dicts."""
+    got, end = [], time.time() + seconds
+    while time.time() < end:
+        v = a.get()
+        if v:
+            got.append(dict(v))
+        time.sleep(0.05)
+    return got
+
+
+def check_arduino_parts(a):
+    fails = 0
+
+    head("LCD (on the Arduino: SDA -> A4, SCL -> A5)")
+    if a.lcd in (None, "none"):
+        fails += 1
+        bad("LCD", "The Arduino can't see it. Check SDA -> A4, SCL -> A5, VCC -> 5V and GND -> GND, all on the Arduino.")
+    else:
+        a.show("Wiring check", "Can you read me?")
+        time.sleep(1)
+        seen = ask("Can you read 'Wiring check' on the LCD?")
+        if seen is None:
+            skipped("LCD", "you skipped it")
+        elif seen:
+            ok("LCD")
+        else:
+            bad("LCD", "The Arduino talks to it fine, so its wires are right. Turn the little contrast knob on its\n"
+                       "back slowly until letters appear. Not lit at all? Check the jumper on its back.")
+
+    head("DHT22 temperature and humidity (data -> D2)")
+    say("Waiting for a reading (it's read every 2.5 seconds)...")
+    vals = [v for v in readings(a, 7) if v["temp"] is not None]
+    if vals:
+        ok("DHT22", "%.1f C, %.0f %% humidity" % (vals[-1]["temp"], vals[-1]["humidity"]))
+    else:
+        fails += 1
+        bad("DHT22", "It doesn't answer. Check data -> D2, + -> 5V, - -> GND. A bare DHT22 with 4 legs (not on\n"
+                     "a little board) also needs a 10k resistor from data to 5V.")
+
+    head("LDR light sensor (A0)")
+    start = readings(a, 1)
+    if not start:
+        return bad("LDR", "the Arduino stopped sending readings")
+    v0 = sum(v["light"] for v in start) / len(start)
+    if v0 < 5:
+        fails += 1
+        bad("LDR", "A0 reads 0: nothing reaches it. 5V -> LDR -> A0's row, and A0's row -> 10k -> GND.")
+    elif v0 > 1018:
+        fails += 1
+        bad("LDR", "A0 reads full all the time: A0's row goes straight to 5V, or the 10k resistor to GND is missing.")
+    else:
+        say("Light now: %.0f %%. Cover the LDR with your hand. You have 6 seconds..." % (v0 / 1023 * 100))
+        low = min([v["light"] for v in readings(a, 6)] or [v0])
+        if v0 - low >= max(40, v0 * 0.15):
+            ok("LDR", "it went from %.0f %% to %.0f %%" % (v0 / 1023 * 100, low / 1023 * 100))
+        else:
+            bad("LDR", "It didn't change when you covered it. Check the LDR's legs: one in a 5V row, one in A0's row,\n"
+                       "and the 10k resistor from A0's row to GND.")
+
+    head("Joystick (VRx -> A2, VRy -> A3, SW -> D3)")
+    start = readings(a, 0.5)
+    x0 = sum(v["x"] for v in start) / max(1, len(start))
+    y0 = sum(v["y"] for v in start) / max(1, len(start))
+    say("Push it all the way left and right, then up and down. You have 8 seconds...")
+    got = readings(a, 8)
+    dx = max([abs(v["x"] - x0) for v in got] or [0])
+    dy = max([abs(v["y"] - y0) for v in got] or [0])
+    if dx > 250 and dy > 250:
+        ok("Joystick", "both directions work")
+    elif dx > 250 or dy > 250:
+        bad("Joystick", "Only %s works. Check %s." % (("left-right", "VRy -> A3") if dx > 250 else ("up-down", "VRx -> A2")))
+    else:
+        fails += 1
+        bad("Joystick", "It didn't move at all. Check its +5V -> 5V and GND -> GND first, then VRx -> A2 and VRy -> A3.")
+    while a.take_press():
+        pass
+    say("Now press it straight down, like a button. You have 5 seconds...")
+    end, pressed = time.time() + 5, False
+    while time.time() < end and not pressed:
+        pressed = a.take_press()
+        time.sleep(0.05)
+    if pressed:
+        ok("Joystick button")
+    else:
+        bad("Joystick button", "The press didn't arrive. Check SW -> D3 (and the joystick's GND).")
+
+    head("Air sensor MQ-135 (AO -> A1)")
+    got = readings(a, 1)
+    volts = sum(v["air"] for v in got) / max(1, len(got)) * 5 / 1023
+    if volts < 0.05:
+        fails += 1
+        bad("MQ-135", "A1 reads 0 V. Check AO -> A1, VCC -> 5V and GND -> GND. (It gets warm: that's normal.)")
+    elif volts > 4.95:
+        bad("MQ-135", "A1 reads 5 V all the time: is AO's wire in a 5V row?")
+    else:
+        ok("MQ-135", "%.2f V (the number only means something after about 3 minutes of warming up)" % volts)
+
+    if fails >= 3:
+        results.append(("problem", "Arduino parts' power",
+                        "Several Arduino parts failed together. They share the same 5V and GND strips, so check those\n"
+                        "first: are the Uno's 5V and GND wires plugged in? Measure the strips with the probe."))
+
+
+# ---------------------------------------------------------------- probe mode: the Arduino as a voltmeter
+def probe(cfg):
+    head("Probe: the Arduino measures a strip's voltage")
+    print("""  It uses the Arduino's A3 pin (normally the joystick's VRy) as the probe:
+  1. Take a battery out of the 12 V pack: the probe is only for the 5 V parts.
+  2. Unplug the joystick's VRy wire from the Arduino's A3.
+  3. Plug a new wire into A3, and its other end into an empty breadboard row.
+  4. Put a resistor (10k is best, anything from 1k to 10k is fine) from that row to another empty row,
+     and plug one more wire into that second row. Its free end is your probe.
+     (The resistor protects the Arduino if the probe touches something wrong.)
+  5. First touch the probe to the T-cobbler's GND row: it must say GND.
+     Then its 5V row: it must say 5 V. Then test any strip or row you like.
+  The USB cable joins the Arduino's GND to the Pi's, so "GND" here means the same as the Pi's GND.""")
+    try:
+        input("  " + YELLOW + "Press Enter when the probe is ready (Ctrl+C stops it)." + END)
+    except EOFError:
+        pass
+    a = hardware.ArduinoHelper(cfg.get("arduino_port"))
+    a.searched.wait(9)
+    if not a.ok:
+        say(RED + "The Arduino helper: " + a.status + END)
+        a.stop = True
+        return
+    a.show("Probe mode", "A3 = voltmeter")
+    last, heard = [], time.time()
+    try:
+        while True:
+            v = a.get()
+            if not v and time.time() - heard > 2:
+                print("\r  The Arduino stopped answering: %s          " % a.status, end="", flush=True)
+            if v:
+                heard = time.time()
+                last = (last + [v["y"]])[-5:]                # (the last second)
+                volts = sum(last[-3:]) / len(last[-3:]) * 5 / 1023
+                if max(last) - min(last) > 40:
+                    what = "jumping around: not touching anything?"
+                elif volts < 0.3:
+                    what = GREEN + "GND (0 V)" + END
+                elif 2.9 <= volts <= 3.7:
+                    what = YELLOW + "3.3 V" + END
+                elif volts >= 4.5:
+                    what = RED + "5 V" + END
+                else:
+                    what = "in between: not connected to anything?"
+                print("\r  Probe: %.2f V  = %s          " % (volts, what), end="", flush=True)
+            time.sleep(0.2)
+    except KeyboardInterrupt:
+        print("\n  Stopped. Put the joystick's VRy wire back into A3.")
+    finally:
+        a.close("Pi Smart Home", "Waiting for Pi")
+
+
+# ---------------------------------------------------------------- the start
+def smarthome_running():
+    for d in os.listdir("/proc"):
+        if d.isdigit() and int(d) != os.getpid():
+            try:
+                args = open("/proc/%s/cmdline" % d, "rb").read().decode("utf-8", "replace").split("\0")
+            except OSError:
+                continue
+            if "python" in os.path.basename(args[0]) and any(a.endswith("server.py") for a in args[1:]):
+                return True
+    return False
+
+
+def summary():
+    head("What to fix")
+    problems = [r for r in results if r[0] == "problem"]
+    for _, part, msg in problems:
+        print("  " + RED + BOLD + part + END + "\n    " + msg.replace("\n", "\n    "))
+    if not problems:
+        say(GREEN + "Nothing! Every part that was checked works." + END)
+    skips = [r[1] for r in results if r[0] == "skipped"]
+    if skips:
+        say("Skipped: " + ", ".join(skips))
+    say("Working: " + (", ".join(r[1] for r in results if r[0] == "ok") or "none yet"))
+    with open(os.path.join(HERE, "wiring-report.txt"), "w") as f:
+        f.write(time.strftime("Wiring check, %Y-%m-%d %H:%M\n\n"))
+        for status, part, msg in results:
+            f.write("%-8s %s: %s\n" % (status.upper(), part, msg.replace("\n", "\n" + " " * 9)))
+    say("(Also saved in wiring-report.txt.)")
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if what not in ("all", "pi", "arduino", "probe"):
+        print(__doc__)
+        return 2
+    try:
+        cfg = json.load(open(os.path.join(HERE, "config.json")))
+    except (OSError, ValueError):
+        cfg = {}
+    if smarthome_running():
+        print("The smart home program is running, and it uses the same pins. Stop it first: Ctrl+C in its window,\n"
+              "or  sudo systemctl stop smarthome")
+        return 1
+    if what == "probe":
+        probe(cfg)
+        return 0
+    if what in ("all", "pi") and not shutil.which("pinctrl"):
+        print("This needs pinctrl, which comes with Raspberry Pi OS (Bookworm or newer).")
+        return 1
+    pins = dict(hardware.PINS, **cfg.get("pins", {}))
+    print(BOLD + "Wiring check" + END + ": one part at a time. Answer y (yes), n (no) or s (skip). Ctrl+C stops it.")
+    arduino = None
+    try:
+        if what in ("all", "pi"):
+            check_led("Green LED", pins["green"], "green")
+            check_led("Red LED", pins["red"], "red")
+            check_led("White night light", pins["night"], "white")
+            check_rgb(pins["rgb"], cfg.get("rgb_common_cathode", True))
+            check_buzzer(pins["buzzer"])
+            check_relay(pins["relay"])
+            check_pir(pins["pir"])
+            check_ultrasonic(pins["trig"], pins["echo"])
+            check_servos(pins, cfg.get("angles", {"lid": [0, 150], "door": [0, 90]}))
+        if what in ("all", "arduino"):
+            arduino = connect_arduino(cfg)
+            if arduino:
+                check_arduino_parts(arduino)
+    except KeyboardInterrupt:
+        print("\n  Stopped.")
+    finally:
+        if what in ("all", "pi"):                    # leave every output off
+            cathode = cfg.get("rgb_common_cathode", True)
+            for pin in (pins["green"], pins["red"], pins["night"], pins["relay"]):
+                pinctrl("set", pin, "op", "dl")
+            for pin in pins["rgb"]:
+                pinctrl("set", pin, "op", "dl" if cathode else "dh")
+        if arduino:
+            arduino.close("Pi Smart Home", "Waiting for Pi")
+    summary()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

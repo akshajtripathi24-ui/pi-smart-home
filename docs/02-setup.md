@@ -54,6 +54,15 @@ The website's ⚙️ Settings tab has the same parts check (here in test mode, w
 
 Press **Ctrl + C** to stop it.
 
+## Check the wiring, one part at a time
+```bash
+cd ~/smarthome && python3 wiring-check.py
+```
+
+It switches each part on and asks you what you see and hear (y, n, or s to skip). It also reads every Pi pin back, which catches a pin shorted to GND or with power on it. At the end it lists what to fix, and saves the list in `wiring-report.txt`. Only the Pi's parts: `python3 wiring-check.py pi`. Only the Arduino's: `python3 wiring-check.py arduino`. Stop `server.py` first, because it uses the same pins.
+
+**Is a strip 5V, 3.3V or GND?** `python3 wiring-check.py probe` turns the Arduino into a voltmeter, using its A3 pin (the joystick's VRy wire comes out for it). It tells you how to make the probe wire, with a resistor to protect the Arduino.
+
 ## 4. Start by itself
 ```bash
 cd ~/smarthome && bash setup-autostart.sh
@@ -88,6 +97,7 @@ If the update changed the Arduino program (I'll tell you), run `bash upload-ardu
 | Problem | Try |
 |---|---|
 | What is it doing? | `journalctl -u smarthome -n 40` |
+| Not sure what's wrong? | `python3 wiring-check.py` tests every part and says what to fix |
 | A part says "missing" | Check its wiring with the [wiring guide](01-wiring.md), then restart |
 | Arduino helper "not found" | Is the Uno plugged into the Pi? Some USB cables only charge: try the one from your security system. |
 | Arduino helper "not answering" | The helper program isn't on it yet: `bash upload-arduino.sh` |
