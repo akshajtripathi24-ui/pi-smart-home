@@ -467,14 +467,25 @@ def probe(cfg):
 
 # ---------------------------------------------------------------- the start
 def smarthome_running():
+    """Is THIS project's server.py running? (Other projects on the Pi have a server.py too, like the Self-Learning AI,
+    so it checks which folder the server.py is in, and whether the smart home's website port answers.)"""
+    import socket
+    try:
+        socket.create_connection(("127.0.0.1", int(os.environ.get("HOME_PORT", "8200"))), timeout=0.5).close()
+        return True
+    except OSError:
+        pass
+    mine = os.path.realpath(os.path.join(HERE, "server.py"))
     for d in os.listdir("/proc"):
         if d.isdigit() and int(d) != os.getpid():
             try:
                 args = open("/proc/%s/cmdline" % d, "rb").read().decode("utf-8", "replace").split("\0")
+                cwd = os.readlink("/proc/%s/cwd" % d)
             except OSError:
                 continue
-            if "python" in os.path.basename(args[0]) and any(a.endswith("server.py") for a in args[1:]):
-                return True
+            if "python" in os.path.basename(args[0]):
+                if any(a.endswith("server.py") and os.path.realpath(os.path.join(cwd, a)) == mine for a in args[1:]):
+                    return True
     return False
 
 
