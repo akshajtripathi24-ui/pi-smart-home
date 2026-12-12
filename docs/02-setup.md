@@ -61,6 +61,12 @@ cd ~/smarthome && python3 wiring-check.py
 
 It switches each part on and asks you what you see and hear (y, n, or s to skip). It also reads every Pi pin back, which catches a pin shorted to GND or with power on it. At the end it lists what to fix, and saves the list in `wiring-report.txt`. Only the Pi's parts: `python3 wiring-check.py pi`. Only the Arduino's: `python3 wiring-check.py arduino`. Stop `server.py` first, because it uses the same pins.
 
+**Can the Pi and the Arduino talk to each other?** Test the USB link on its own, with no wiring needed:
+```bash
+cd ~/smarthome && python3 link-test.py
+```
+It checks, one step at a time, that the Pi sees the Arduino, that the helper program is on it, that the Pi's questions get answers, that all 20 readings a second arrive whole, that the Pi's text reaches the LCD, and that the Pi sees each joystick press. It stops at the first step that fails and says what to fix. Does the link drop now and then? `python3 link-test.py --minutes 5` keeps listening and counts every time the Arduino goes quiet.
+
 **Is a strip 5V, 3.3V or GND?** `python3 wiring-check.py probe` turns the Arduino into a voltmeter, using its A3 pin (the joystick's VRy wire comes out for it). It tells you how to make the probe wire, with a resistor to protect the Arduino.
 
 ## 4. Start by itself
@@ -99,7 +105,7 @@ If the update changed the Arduino program (I'll tell you), run `bash upload-ardu
 | What is it doing? | `journalctl -u smarthome -n 40` |
 | Not sure what's wrong? | `python3 wiring-check.py` tests every part and says what to fix |
 | A part says "missing" | Check its wiring with the [wiring guide](01-wiring.md), then restart |
-| Arduino helper "not found" | Is the Uno plugged into the Pi? Some USB cables only charge: try the one from your security system. |
+| Arduino helper "not found" | Is the Uno plugged into the Pi? Some USB cables only charge: try the one from your security system. Then `python3 link-test.py` |
 | Arduino helper "not answering" | The helper program isn't on it yet: `bash upload-arduino.sh` |
 | Arduino helper "no permission" | Restart the Pi once (setup.sh gave you permission, and it starts after a restart) |
 | `upload-arduino.sh` fails | Is `server.py` still running in another window? Press Ctrl + C there first. |

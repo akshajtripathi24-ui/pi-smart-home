@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 *.tmp
 wiring-report.txt
+link-test-report.txt

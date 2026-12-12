@@ -140,6 +140,7 @@ Open http://localhost:8200, make a house password, and use the 🧪 test panel.
 | `setup.sh` / `setup-autostart.sh` | Install everything / start automatically |
 | `upload-arduino.sh` | Puts the helper program on the Arduino, from the Pi |
 | `wiring-check.py` | Tests every part one at a time and says what to fix; `probe` turns the Arduino into a voltmeter |
+| `link-test.py` | Tests that the Pi and the Arduino can talk to each other over USB, both ways, and says what to fix |
 
 ## Safety
 - **12 V must never touch a Pi or Arduino pin.** Only the grounds join.
