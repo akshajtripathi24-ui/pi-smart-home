@@ -61,6 +61,8 @@ cd ~/smarthome && python3 wiring-check.py
 
 It switches each part on and asks you what you see and hear (y, n, or s to skip). It also reads every Pi pin back, which catches a pin shorted to GND or with power on it. At the end it lists what to fix, and saves the list in `wiring-report.txt`. Only the Pi's parts: `python3 wiring-check.py pi`. Only the Arduino's: `python3 wiring-check.py arduino`. Stop `server.py` first, because it uses the same pins.
 
+**Just one part?** `python3 wiring-check.py green` tests only the green LED. `python3 wiring-check.py list` shows every part's name. **The webcam:** `python3 wiring-check.py camera` takes a photo, saves it in `camera-test.jpg` (open it to see what the camera sees), and looks for your face. If the webcam isn't camera 0, it tells you which number to put in `config.json`.
+
 **Can the Pi and the Arduino talk to each other?** Test the USB link on its own, with no wiring needed:
 ```bash
 cd ~/smarthome && python3 link-test.py

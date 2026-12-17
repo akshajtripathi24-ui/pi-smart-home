@@ -5,6 +5,10 @@
     python3 wiring-check.py pi        only the parts on the Pi
     python3 wiring-check.py arduino   only the parts on the Arduino
     python3 wiring-check.py probe     a voltmeter: is a breadboard strip 5V, 3.3V or GND?
+    python3 wiring-check.py camera    the webcam: takes a photo and looks for a face
+    python3 wiring-check.py green     only one part (list shows them all):
+    python3 wiring-check.py list        green red white rgb buzzer relay pir ultrasonic servos
+                                        lcd dht ldr joystick air camera
 
 A program can't see your wires, so it checks what it can:
   - it switches each part on and asks you if it worked;
@@ -226,7 +230,7 @@ def check_ultrasonic(trig, echo):
     echo_row = free_test(echo)
     if echo_row == "power":
         return bad("Ultrasonic", "GPIO%d has power on it. Echo gives 5 V, so it must go through the divider\n"
-                                 "(Echo -> 1k -> GPIO%d's row -> 2k -> GND). Turn the Pi off before you fix it." % (echo, echo))
+                                 "(Echo -> 10k -> GPIO%d's row -> 20k -> GND). Turn the Pi off before you fix it." % (echo, echo))
     from gpiozero import DistanceSensor
 
     class Sonar(DistanceSensor):                     # (like the smart home's: never waits forever for an echo)
@@ -242,9 +246,9 @@ def check_ultrasonic(trig, echo):
         time.sleep(2)
         if not s.heard:
             msg = ("It doesn't answer. Check its 4 wires: VCC -> 5V, GND -> GND, Trig -> GPIO%d,\n"
-                   "Echo -> 1k -> GPIO%d's row -> 2k -> GND." % (trig, echo))
+                   "Echo -> 10k -> GPIO%d's row -> 20k -> GND." % (trig, echo))
             if echo_row == "free":
-                msg += "\nGPIO%d's row isn't held at GND by the divider's 2k resistor: is the divider in that row?" % echo
+                msg += "\nGPIO%d's row isn't held at GND by the divider's 20k resistor: is the divider in that row?" % echo
             return bad("Ultrasonic", msg)
         say("It answers. Hold your hand about 10 cm in front of it...")
         end = time.time() + 6
@@ -320,12 +324,31 @@ def readings(a, seconds):
     return got
 
 
-def check_arduino_parts(a):
+def check_arduino_parts(a, only=None):
     fails = 0
 
+    def want(part):
+        return only is None or only == part
+
+    if want("lcd"):
+        check_lcd(a)
+    if want("dht"):
+        fails += check_dht(a)
+    if want("ldr"):
+        fails += check_ldr(a)
+    if want("joystick"):
+        fails += check_joystick(a)
+    if want("air"):
+        fails += check_air(a)
+    if fails >= 3:
+        results.append(("problem", "Arduino parts' power",
+                        "Several Arduino parts failed together. They share the same 5V and GND strips, so check those\n"
+                        "first: are the Uno's 5V and GND wires plugged in? Measure the strips with the probe."))
+
+
+def check_lcd(a):
     head("LCD (on the Arduino: SDA -> A4, SCL -> A5)")
     if a.lcd in (None, "none"):
-        fails += 1
         bad("LCD", "The Arduino can't see it. Check SDA -> A4, SCL -> A5, VCC -> 5V and GND -> GND, all on the Arduino.")
     else:
         a.show("Wiring check", "Can you read me?")
@@ -339,26 +362,31 @@ def check_arduino_parts(a):
             bad("LCD", "The Arduino talks to it fine, so its wires are right. Turn the little contrast knob on its\n"
                        "back slowly until letters appear. Not lit at all? Check the jumper on its back.")
 
+
+def check_dht(a):
+    """These return 1 when the part shows no sign of life (to spot a dead 5V or GND strip), else 0."""
     head("DHT22 temperature and humidity (data -> D2)")
     say("Waiting for a reading (it's read every 2.5 seconds)...")
     vals = [v for v in readings(a, 7) if v["temp"] is not None]
     if vals:
         ok("DHT22", "%.1f C, %.0f %% humidity" % (vals[-1]["temp"], vals[-1]["humidity"]))
-    else:
-        fails += 1
-        bad("DHT22", "It doesn't answer. Check data -> D2, + -> 5V, - -> GND. A bare DHT22 with 4 legs (not on\n"
-                     "a little board) also needs a 10k resistor from data to 5V.")
+        return 0
+    bad("DHT22", "It doesn't answer. Check data -> D2, + -> 5V, - -> GND. A bare DHT22 with 4 legs (not on\n"
+                 "a little board) also needs a 10k resistor from data to 5V.")
+    return 1
 
+
+def check_ldr(a):
     head("LDR light sensor (A0)")
     start = readings(a, 1)
     if not start:
-        return bad("LDR", "the Arduino stopped sending readings")
+        bad("LDR", "the Arduino stopped sending readings")
+        return 0
     v0 = sum(v["light"] for v in start) / len(start)
     if v0 < 5:
-        fails += 1
         bad("LDR", "A0 reads 0: nothing reaches it. 5V -> LDR -> A0's row, and A0's row -> 10k -> GND.")
-    elif v0 > 1018:
-        fails += 1
+        return 1
+    if v0 > 1018:
         bad("LDR", "A0 reads full all the time: A0's row goes straight to 5V, or the 10k resistor to GND is missing.")
     else:
         say("Light now: %.0f %%. Cover the LDR with your hand. You have 6 seconds..." % (v0 / 1023 * 100))
@@ -368,7 +396,11 @@ def check_arduino_parts(a):
         else:
             bad("LDR", "It didn't change when you covered it. Check the LDR's legs: one in a 5V row, one in A0's row,\n"
                        "and the 10k resistor from A0's row to GND.")
+    return 0
 
+
+def check_joystick(a):
+    fails = 0
     head("Joystick (VRx -> A2, VRy -> A3, SW -> D3)")
     start = readings(a, 0.5)
     x0 = sum(v["x"] for v in start) / max(1, len(start))
@@ -395,22 +427,106 @@ def check_arduino_parts(a):
         ok("Joystick button")
     else:
         bad("Joystick button", "The press didn't arrive. Check SW -> D3 (and the joystick's GND).")
+    return fails
 
+
+def check_air(a):
     head("Air sensor MQ-135 (AO -> A1)")
     got = readings(a, 1)
     volts = sum(v["air"] for v in got) / max(1, len(got)) * 5 / 1023
     if volts < 0.05:
-        fails += 1
         bad("MQ-135", "A1 reads 0 V. Check AO -> A1, VCC -> 5V and GND -> GND. (It gets warm: that's normal.)")
-    elif volts > 4.95:
+        return 1
+    if volts > 4.95:
         bad("MQ-135", "A1 reads 5 V all the time: is AO's wire in a 5V row?")
     else:
         ok("MQ-135", "%.2f V (the number only means something after about 3 minutes of warming up)" % volts)
+    return 0
 
-    if fails >= 3:
-        results.append(("problem", "Arduino parts' power",
-                        "Several Arduino parts failed together. They share the same 5V and GND strips, so check those\n"
-                        "first: are the Uno's 5V and GND wires plugged in? Measure the strips with the probe."))
+
+# ---------------------------------------------------------------- the webcam
+def check_camera(cfg):
+    head("Webcam (USB)")
+    try:
+        import cv2
+    except ImportError:
+        venv = os.path.join(HERE, "venv", "bin", "python")
+        if os.path.exists(venv) and os.path.realpath(sys.executable) != os.path.realpath(venv):
+            say("(OpenCV is in the smart home's venv: running this part there.)")
+            sys.stdout.flush()
+            os.execv(venv, [venv, os.path.abspath(__file__), "camera"])
+        return bad("Webcam", "OpenCV isn't installed. Run  bash setup.sh  first: it installs it.")
+    try:
+        usb = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=5).stdout
+        cams = [l.split(" ", 6)[-1] for l in usb.splitlines() if "046d:" in l or "camera" in l.lower() or "webcam" in l.lower()]
+        for c in cams:
+            say("USB: " + c)
+        if not cams:
+            say("(lsusb doesn't show a Logitech camera. Carrying on anyway.)")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    # The Pi 5 has many /dev/video devices of its own (for its video chips), so find the one that gives photos.
+    wanted = int(cfg.get("camera", 0))
+    found = None
+    for index in [wanted] + [i for i in range(0, 40) if i != wanted and os.path.exists("/dev/video%d" % i)]:
+        cam = cv2.VideoCapture(index, cv2.CAP_V4L2)
+        if cam.isOpened():
+            cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            got, frame = cam.read()
+            if got and frame is not None:
+                found = (index, cam)
+                break
+        cam.release()
+    if not found:
+        return bad("Webcam", "No camera gives a picture. Check:\n"
+                             "- it's plugged into the Pi (try a different USB port);\n"
+                             "- nothing else is using it: stop the smart home first (sudo systemctl stop smarthome);\n"
+                             "- the Pi's USB has enough power: unplug USB parts you don't need right now.")
+    index, cam = found
+    if index != wanted:
+        say(YELLOW + "The webcam is camera %d, not %d. Add  \"camera\": %d  to config.json, so the smart home finds it."
+            % (index, wanted, index) + END)
+        results.append(("problem", "Webcam number", 'add  "camera": %d  to config.json' % index))
+    try:
+        for _ in range(8):                                  # (the first photos are dark while it adjusts its light)
+            cam.read()
+        got, frame = cam.read()
+        if not got:
+            return bad("Webcam", "It opened, then stopped giving pictures. Try another USB port or cable.")
+        h, w = frame.shape[:2]
+        light = float(frame.mean())
+        say("It gives pictures: %d x %d, brightness %.0f out of 255" % (w, h, light))
+        detector, models = None, os.path.join(HERE, "data", "models", "face_detection_yunet_2023mar.onnx")
+        if os.path.exists(models):
+            detector = cv2.FaceDetectorYN.create(models, "", (w, h), 0.8, 0.3, 50)
+        best = 0
+        if detector and light >= 20:                         # (a black picture can't show a face)
+            say("Now look straight at the camera for 5 seconds...")
+            end = time.time() + 5
+            while time.time() < end:
+                got, f = cam.read()
+                if not got:
+                    continue
+                _, faces = detector.detect(f)
+                n = 0 if faces is None else len(faces)
+                if n >= best:
+                    best, frame = n, f
+                    for x, y, fw, fh in ([] if faces is None else faces[:, :4].astype(int)):
+                        cv2.rectangle(frame, (x, y), (x + fw, y + fh), (0, 255, 0), 2)
+        photo = os.path.join(HERE, "camera-test.jpg")
+        cv2.imwrite(photo, frame)
+    finally:
+        cam.release()
+    say("Saved its photo in camera-test.jpg (it stays on the Pi: open it to see what the camera sees).")
+    if light < 20:
+        return bad("Webcam", "The picture is almost black. Is something covering the lens, or is the room dark?")
+    if not detector:
+        return ok("Webcam", "it works (no face test: run  bash setup.sh  to download the face finder)")
+    if best:
+        return ok("Webcam", "it works, and it found your face (a green box in camera-test.jpg)")
+    bad("Webcam", "It gives pictures, but found no face. Face it from about 50 cm away, in good light, and try again.\n"
+                  "Open camera-test.jpg to see what it sees.")
 
 
 # ---------------------------------------------------------------- probe mode: the Arduino as a voltmeter
@@ -507,9 +623,42 @@ def summary():
     say("(Also saved in wiring-report.txt.)")
 
 
+PI_PARTS = ("green", "red", "white", "rgb", "buzzer", "relay", "pir", "ultrasonic", "servos")
+ARDUINO_PARTS = ("lcd", "dht", "ldr", "joystick", "air")
+
+
+def check_pi_part(part, pins, cfg):
+    if part == "green":
+        check_led("Green LED", pins["green"], "green")
+    elif part == "red":
+        check_led("Red LED", pins["red"], "red")
+    elif part == "white":
+        check_led("White night light", pins["night"], "white")
+    elif part == "rgb":
+        check_rgb(pins["rgb"], cfg.get("rgb_common_cathode", True))
+    elif part == "buzzer":
+        check_buzzer(pins["buzzer"])
+    elif part == "relay":
+        check_relay(pins["relay"])
+    elif part == "pir":
+        check_pir(pins["pir"])
+    elif part == "ultrasonic":
+        check_ultrasonic(pins["trig"], pins["echo"])
+    elif part == "servos":
+        check_servos(pins, cfg.get("angles", {"lid": [0, 150], "door": [0, 90]}))
+
+
 def main():
-    what = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if what not in ("all", "pi", "arduino", "probe"):
+    what = sys.argv[1].lower() if len(sys.argv) > 1 else "all"
+    what = {"night": "white", "dht22": "dht", "mq135": "air", "mq-135": "air", "webcam": "camera",
+            "servo": "servos", "led": "green", "sonar": "ultrasonic"}.get(what, what)
+    if what == "list":
+        print("Parts on the Pi:      " + " ".join(PI_PARTS))
+        print("Parts on the Arduino: " + " ".join(ARDUINO_PARTS))
+        print("USB:                  camera")
+        print("Test one with, for example:  python3 wiring-check.py green")
+        return 0
+    if what not in ("all", "pi", "arduino", "probe", "camera") + PI_PARTS + ARDUINO_PARTS:
         print(__doc__)
         return 2
     try:
@@ -523,7 +672,15 @@ def main():
     if what == "probe":
         probe(cfg)
         return 0
-    if what in ("all", "pi") and not shutil.which("pinctrl"):
+    if what == "camera":
+        try:
+            check_camera(cfg)
+        except KeyboardInterrupt:
+            print("\n  Stopped.")
+        summary()
+        return 0
+    pi_side = what in ("all", "pi") + PI_PARTS
+    if pi_side and not shutil.which("pinctrl"):
         print("This needs pinctrl, which comes with Raspberry Pi OS (Bookworm or newer).")
         return 1
     pins = dict(hardware.PINS, **cfg.get("pins", {}))
@@ -531,23 +688,18 @@ def main():
     arduino = None
     try:
         if what in ("all", "pi"):
-            check_led("Green LED", pins["green"], "green")
-            check_led("Red LED", pins["red"], "red")
-            check_led("White night light", pins["night"], "white")
-            check_rgb(pins["rgb"], cfg.get("rgb_common_cathode", True))
-            check_buzzer(pins["buzzer"])
-            check_relay(pins["relay"])
-            check_pir(pins["pir"])
-            check_ultrasonic(pins["trig"], pins["echo"])
-            check_servos(pins, cfg.get("angles", {"lid": [0, 150], "door": [0, 90]}))
-        if what in ("all", "arduino"):
+            for part in PI_PARTS:
+                check_pi_part(part, pins, cfg)
+        elif what in PI_PARTS:
+            check_pi_part(what, pins, cfg)
+        if what in ("all", "arduino") + ARDUINO_PARTS:
             arduino = connect_arduino(cfg)
             if arduino:
-                check_arduino_parts(arduino)
+                check_arduino_parts(arduino, what if what in ARDUINO_PARTS else None)
     except KeyboardInterrupt:
         print("\n  Stopped.")
     finally:
-        if what in ("all", "pi"):                    # leave every output off
+        if pi_side:                                  # leave every output off
             cathode = cfg.get("rgb_common_cathode", True)
             for pin in (pins["green"], pins["red"], pins["night"], pins["relay"]):
                 pinctrl("set", pin, "op", "dl")
