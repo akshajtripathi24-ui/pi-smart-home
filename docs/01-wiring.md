@@ -128,16 +128,20 @@ Your relay has a **12 V coil** (it says SRD-**12**VDC-SL-C), so the 12 V battery
 | Relay | Goes to |
 |---|---|
 | DC+ | Battery **+** (12 V) |
-| DC− | Battery **−** and the strip's **white** wire, twisted together in this screw, and a jumper to the Pi's **GND** |
+| DC− | A jumper to the **GND** rail (the blue − rail on the Pi's breadboard) |
 | IN | GPIO22 |
 | COM | Battery **+** |
 | NO | LED strip **+** |
 
-**LED strip:** **+** → the relay's NO, and **W** (white) → battery **−**. **On most RGBW strips, the black wire is +** (yours is labeled `DC12V+`), and there's no ground wire: the white wire is where the white light's current comes back. So **black → NO** and **white → battery −**: twist it together with the battery's − and screw both into the relay's **DC−**. **Keep the strip's wires off the breadboard.** They're thin and stranded, so their ends fray, and a loose strand can reach the next row. Leave R, G and B unconnected, and tape each of their ends on its own so they can't touch anything. When the relay clicks, the strip lights up white, like a real security floodlight.
+**LED strip:** **+** → the relay's NO, and **W** (white) → battery **−**. **On most RGBW strips, the black wire is +** (yours is labeled `DC12V+`), and there's no ground wire: the white wire is where the white light's current comes back. So **black → NO** and **white → battery −**.
+
+**Joining the minus wires:** three wires won't fit in the DC− screw. So twist the battery's **−** and the strip's **white** wire together, wrap them tightly around the metal pin of a jumper wire, and tape over the whole joint so no metal shows. Plug that jumper into the **GND** rail. DC− gets its own jumper to the same rail. Now the battery, the strip, the relay and the Pi all share GND. Keep the taped joint off the relay board, so it can't touch the pins by the jumper. **Keep the strip's wires off the breadboard.** They're thin and stranded, so their ends fray, and a loose strand can reach the next row. Leave R, G and B unconnected, and tape each of their ends on its own so they can't touch anything. When the relay clicks, the strip lights up white, like a real security floodlight.
 
 - **Cut a short piece of strip** (30–50 cm, only at the marked cut lines). A whole reel pulls more current than AA batteries can give.
 - **Check it says 12V.** A 24 V strip would barely glow on 12 V.
 - **12 V must never touch any Pi pin or Arduino pin.** Only GND is shared.
+- **Never use NC.** When the relay is off, NC is the one that's connected to COM, so it carries 12 V.
+- **If the test says `GPIO22 has power on it`, switch the battery off right away.** Check that the jumper is on H, that the battery's red wire is in **DC+** and not **IN** (read the tiny letters by each screw), and that the wire from IN is in GPIO22's row, not the 3.3V row right next to it.
 - **Keep the battery pack's switch off** until all of this is wired and checked. If anything gets warm, switch it off. (A 2–3 A fuse between the battery's + and COM is extra protection, if you ever have one.)
 - If the relay doesn't click when the website turns the floodlight on, its input may need more than 3.3 V. Tell me, and we'll see what's in your kit (a small NPN transistor would fix it).
 

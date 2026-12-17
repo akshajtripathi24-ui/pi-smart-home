@@ -200,8 +200,13 @@ def check_buzzer(pin):
 def check_relay(pin):
     head("Relay for the floodlight (GPIO%d)" % pin)
     if free_test(pin) == "power":
-        return bad("Relay", "GPIO%d has power on it. Is the relay's jumper on L? Put it on H: on L, the relay pushes\n"
-                            "its 12 V back into the Pi's pin. Turn the Pi off before you change it." % pin)
+        return bad("Relay", "GPIO%d has power on it. Switch the battery pack off and turn the Pi off now, then check:\n"
+                            "  - the relay's jumper is on H (on L, the relay pushes its 12 V back into the Pi's pin)\n"
+                            "  - the battery's red wire is in DC+, not IN (read the tiny letters by each screw)\n"
+                            "  - the wire from IN is in GPIO%d's row, not one row off (the 3.3V row is right next to it)\n"
+                            "Then run this test again with the battery still off. If it still says power, it's the wire\n"
+                            "on the breadboard. If it doesn't, check the jumper and DC+ again before the battery goes on."
+                            % (pin, pin))
     if drive(pin, True) == "lo":
         drive(pin, False)
         return bad("Relay", "GPIO%d can't switch on: its row is shorted to GND." % pin)
@@ -212,7 +217,7 @@ def check_relay(pin):
         return skipped("Relay", "you skipped it")
     if clicked:
         return ok("Relay")
-    bad("Relay", "Check: the battery pack is in and switched on, the relay's DC+ and DC- go to the battery,\n"
+    bad("Relay", "Check: the battery pack is in and switched on, DC+ goes to the battery's +, DC- to GND,\n"
                  "IN -> GPIO%d, and its jumper is on H. Still nothing? It may need more than 3.3 V on IN:\n"
                  "see docs/01-wiring.md, part 6." % pin)
 
