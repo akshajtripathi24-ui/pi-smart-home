@@ -141,6 +141,7 @@ Open http://localhost:8200, make a house password, and use the 🧪 test panel.
 | `upload-arduino.sh` | Puts the helper program on the Arduino, from the Pi |
 | `wiring-check.py` | Tests every part one at a time and says what to fix (or just one: `wiring-check.py green`, `wiring-check.py camera`); `probe` turns the Arduino into a voltmeter |
 | `link-test.py` | Tests that the Pi and the Arduino can talk to each other over USB, both ways, and says what to fix |
+| `angles.py` | Changes how far a servo turns (`angles.py lid 0 165`: closed at 0°, open at 165°), saves it in `config.json` and tries it |
 
 ## Safety
 - **12 V must never touch a Pi or Arduino pin.** Only the grounds join.
