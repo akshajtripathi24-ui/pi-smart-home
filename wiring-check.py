@@ -447,14 +447,20 @@ def check_air(a):
 # ---------------------------------------------------------------- the webcam
 def check_camera(cfg):
     head("Webcam (USB)")
+    os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")     # (no WARN lines for each video device that isn't a camera)
     try:
         import cv2
     except ImportError:
         venv = os.path.join(HERE, "venv", "bin", "python")
-        if os.path.exists(venv) and os.path.realpath(sys.executable) != os.path.realpath(venv):
+        # (venv/bin/python is a link to the same python3, so compare sys.prefix, the venv's own folder)
+        in_venv = os.path.realpath(sys.prefix) == os.path.realpath(os.path.join(HERE, "venv"))
+        if os.path.exists(venv) and not in_venv and not os.environ.get("WIRING_CHECK_IN_VENV"):
             say("(OpenCV is in the smart home's venv: running this part there.)")
             sys.stdout.flush()
+            os.environ["WIRING_CHECK_IN_VENV"] = "1"
             os.execv(venv, [venv, os.path.abspath(__file__), "camera"])
+        if in_venv or os.environ.get("WIRING_CHECK_IN_VENV"):
+            return bad("Webcam", "OpenCV isn't in the smart home's venv. Install it:\n    venv/bin/pip install opencv-python")
         return bad("Webcam", "OpenCV isn't installed. Run  bash setup.sh  first: it installs it.")
     try:
         usb = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=5).stdout
