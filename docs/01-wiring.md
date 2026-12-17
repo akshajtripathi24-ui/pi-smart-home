@@ -118,7 +118,7 @@ Its GND joins the Uno's GND through that breadboard's blue rails, which already 
   - **GND** if it's *common cathode* (the usual kind);
   - **3V3** if it's *common anode*. Then add `"rgb_common_cathode": false` to `config.json`.
 
-  If the colors come out backwards (white when it should be off), it's the other kind.
+  If the colors come out backwards (white when it should be off), it's the other kind. If **nothing** lights at all with the longest leg on GND, it may be common anode: that kind does nothing that way round. Test it without the Pi's pins: longest leg → the **3.3V** rail, and the red leg's wire (after its resistor) → GND. If it glows red, it's common anode. Keep the longest leg on 3.3V, never 5V: with 5V, the Pi's 3.3V can't switch it fully off, and current flows back into its pins.
 
 ## 6. Floodlight: the relay, the 12 V battery and the RGBW strip ⚠️ with a parent
 Your relay has a **12 V coil** (it says SRD-**12**VDC-SL-C), so the 12 V battery pack powers it.

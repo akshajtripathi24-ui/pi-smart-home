@@ -157,10 +157,17 @@ def check_rgb(pins, cathode):
     if not wrong:
         return ok("RGB LED")
     msg = "\n".join(wrong)
-    if len(wrong) == 3:
-        msg += ("\nNo colour worked, so check its longest leg first: it goes to GND (common cathode, the usual kind).\n"
-                "If it glows when it should be off, it's common anode: longest leg to 3V3, and add\n"
-                "\"rgb_common_cathode\": false to config.json.")
+    if len(wrong) == 3 and cathode:
+        msg += ("\nNo colour worked. Either its longest leg isn't reaching GND, or it's a common-anode RGB LED:\n"
+                "that kind does nothing at all with its longest leg on GND. To tell which, turn the Pi off,\n"
+                "move the longest leg's wire to the 3.3V rail, and move the red wire from GPIO%d's row to GND.\n"
+                "Turn the Pi on: if it glows red, it's common anode. Keep the longest leg on 3.3V (not 5V),\n"
+                "put the red wire back in GPIO%d's row, and add  \"rgb_common_cathode\": false  to config.json."
+                % (pins[0], pins[0]))
+    elif len(wrong) == 3:
+        msg += ("\nNo colour worked. config.json says it's common anode, so its longest leg goes to 3.3V.\n"
+                "If it does, maybe it's common cathode after all: longest leg to GND, and take\n"
+                "\"rgb_common_cathode\": false out of config.json.")
     else:
         msg += "\nIf it showed a different colour, two of its wires are swapped."
     bad("RGB LED", msg)
