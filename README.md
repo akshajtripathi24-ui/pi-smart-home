@@ -72,7 +72,7 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | 1-channel relay, **12 V coil** (SRD-12VDC-SL-C) | Switches the floodlight |
 | 12 V RGBW LED strip (**+ R G B W**) + 12 V battery pack | Floodlight |
 | Logitech USB webcam | Face recognition |
-| HW-131 power module + a USB phone charger | Separate 5 V for the servos |
+| HW-131 power module + a USB phone charger | Separate 5 V for the servos and the Arduino's parts |
 
 **Nothing to buy.** The Arduino does the jobs that would otherwise need new parts: it measures the analog sensors (instead of an ADS1115) and runs the LCD at 5 V (instead of a level converter). The 8 Ω speaker waits, since it needs an amplifier. The buzzer does the siren, and the voice can come out of your monitor's speakers.
 
@@ -98,6 +98,8 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | Joystick X / Y / button | **A2** / **A3** / **D3** |
 | DHT22 | **D2** |
 | LCD (I2C) | SDA = **A4**, SCL = **A5** |
+
+![The whole wiring: power, the Pi breadboard, the HW-131 breadboard and every part](docs/images/wiring-full.svg)
 
 ![Wiring cards for every part on the T-Cobbler](docs/images/wiring-pi.svg)
 

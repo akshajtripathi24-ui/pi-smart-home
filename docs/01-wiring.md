@@ -6,23 +6,30 @@ Two boards do the work, and **you don't need to buy anything:**
 
 ![How it all connects](images/how-it-works.svg)
 
+**The whole wiring on one page:** power, the three boards, and a card for every part with each wire ([open it full size](images/wiring-full.svg)). If you take the build apart, put it back together card by card.
+
+![The whole wiring: power, the Pi breadboard, the HW-131 breadboard and every part](images/wiring-full.svg)
+
 **Before you start:** unplug the Pi's power whenever you change wiring. Do the 12 V parts (the relay and the LED strip) with a parent.
 
 ## 0. The T-Cobbler, the Arduino and power
 - **The ribbon cable has to go in the right way round.** The colored stripe marks **pin 1** (3.3 V). On the Pi, pin 1 is the end of the 40-pin header farthest from the USB ports. On the T-Cobbler, it's the end marked **3V3**. Backwards, it puts power on the wrong pins.
+- **And it has to cover all 40 pins.** The Pi's header has no notch, so the plug also fits **one row off**, with 2 bare pins showing at one end. Then every label on the T-Cobbler is wrong by one row, and its **GND** pin carries the Pi's **5V**. Inside a case you can't see it, so put a dot of tape on the plug and on the case at pin 1, and check they line up whenever the Pi has been moved.
 - Connect the T-Cobbler's **5V** to one red rail of the breadboard, **3V3** to the other red rail, and **GND** to both blue rails. Label them: mixing up 5 V and 3.3 V is the most common mistake.
 - **The Arduino:** plug its USB cable into the Pi 5. That cable powers it *and* carries the data.
-  - Give it its own small breadboard (the one from your security system): the Uno's **5V** → that breadboard's red rail, **GND** → its blue rail.
-  - **Never connect the Arduino's 5V to the Pi's 5V rail.** Two power supplies fighting each other can damage both.
-- **Every GND joins together**: the Pi's, the Arduino's, the servo supply's and the 12 V battery's. Run one wire from the Arduino breadboard's blue rail to the Pi breadboard's blue rail. Signals need a shared "zero" to make sense.
+  - Its parts sit on the **HW-131's breadboard** and get their 5 V from the HW-131 (section 4). Only the Uno's **GND** goes to that breadboard: into a hole by the **blue** line.
+  - **The Uno's 5V pin isn't used.** Two power supplies on one rail fight each other, and the parts would also pull their current through the Pi's USB.
+- **Every GND joins together**: the Pi's, the Arduino's, the servo supply's and the 12 V battery's. Run one wire from the HW-131 breadboard's blue rail to the Pi breadboard's blue rail. Signals need a shared "zero" to make sense.
 
 **If a cable gets hot, or the Pi restarts by itself, unplug it straight away.** A hot cable means far too much current is flowing, usually because 5V touches GND somewhere. Then check the Pi's power in a Terminal:
 - `vcgencmd get_throttled` should say `throttled=0x0`. Anything else means the voltage dropped.
 - `vcgencmd pmic_read_adc EXT5V_V` should show about 5.0–5.2 V. Below 4.8 V is too low.
 
+**If the Pi switches off the moment you plug a wire in,** that wire is joining 5V to GND somewhere. Check the ribbon first (all 40 pins covered), then use `python3 wiring-check.py probe` to measure the rails: a hole by the blue line must say GND everywhere, including the T-Cobbler's own GND pins.
+
 **If the Pi switches off by itself,** run `bash power-log.sh` in a second Terminal before it happens. It saves the voltage every second, so after the Pi starts again, `tail -20 power-log.txt` shows what the power did just before it switched off.
 
-To find a short, pull the Uno's 5V and GND wires off its breadboard and plug in just the Arduino. If its cable stays cool, unplug it, put one part back, plug it in again and feel the cable. The part that makes it warm is the one with the short.
+To find a short, pull the Uno's GND wire off the breadboard and plug in just the Arduino. If its cable stays cool, unplug it, put one part back, plug it in again and feel the cable. The part that makes it warm is the one with the short.
 
 **A 3 A power supply** (the boot screen says `max-current 3000`) is enough, as long as the servos have their own power. But the Pi then limits all its USB ports together to 600 mA, so if a USB part won't turn on, unplug one you don't need yet, like the webcam.
 
@@ -67,7 +74,7 @@ The Arduino doesn't decide anything. It measures, shows text on the LCD, and sen
 
 ![Wiring cards for every part on the Arduino Uno](images/wiring-arduino.svg)
 
-**"5V" and "GND" below mean the Arduino breadboard's rails** (except the MQ-135's power, which comes from the Pi's).
+**"5V" and "GND" below mean the HW-131 breadboard's rails:** a hole by the **red** line is 5V, a hole by the **blue** line is GND. They're right next to each other, so look before you push. If the lines have a gap in the middle, the rail is cut there, and the half away from the HW-131 gets nothing.
 
 | Part | Pin | Goes to |
 |---|---|---|
@@ -85,14 +92,14 @@ The Arduino doesn't decide anything. It measures, shows text on the LCD, and sen
 | | SW | **D3** |
 | **LDR** | one leg | 5V |
 | | other leg | **A0**, and A0 → **10 kΩ** → GND |
-| **MQ-135** | VCC | **the Pi breadboard's 5V rail** |
+| **MQ-135** | VCC | 5V |
 | | GND | GND |
 | | AO | **A1**, straight in: no resistors |
 | | DO | not used |
 
 - **The LCD:** the Arduino finds its address by itself (0x27 or 0x3F), so you don't have to. On an Uno, A4 and A5 are also the two pins marked SDA and SCL next to AREF. They're the same pins, so use either.
-- **The LDR:** brighter light makes a higher number. Its 5V leg needs a rail with real 5V on it: if the test says it hardly changes even with a flashlight, that rail isn't powered. Mine gets its 5V from the HW-131's rail instead (with all the GNDs joined), which works too. If yours is a module with an **AO** pin, connect VCC to 5V, GND to GND and AO to A0 instead.
-- **The MQ-135:** its little heater pulls about 150 mA, too much to add to the Arduino's USB power next to the webcam. The Pi's 5V rail comes straight from its power supply, so it powers the heater instead. **AO needs no divider anymore**, because the Arduino takes 5 V.
+- **The LDR:** brighter light makes a higher number. Its 5V leg needs a rail with real 5V on it: if the test says it hardly changes even with a flashlight, that rail isn't powered. The 10k's other leg must be in a hole by the **blue** line: by the red one, A0 is stuck near 100 %. If yours is a module with an **AO** pin, connect VCC to 5V, GND to GND and AO to A0 instead.
+- **The MQ-135:** its little heater pulls about 150 mA, too much to add to the Pi's USB power next to the webcam, so the HW-131 powers it. **AO needs no divider anymore**, because the Arduino takes 5 V.
 
 **Check it:** once the helper program is on the Arduino ([2. Setup](02-setup.md)), the LCD says **"Pi Smart Home / Waiting for Pi"** even before the Pi talks to it. When the Pi does, the Uno's little **L** light blinks. The website's Home tab then shows the light, the air and the joystick live: cover the LDR with your hand, and push the joystick around.
 
@@ -107,11 +114,9 @@ The Arduino doesn't decide anything. It measures, shows text on the LCD, and sen
 
 **Give the servos their own 5 V.** Moving servos pull big bursts of current, which can crash the Pi. Your **HW-131** breadboard power module (from the weather station), plugged into a USB phone charger, makes a separate 5 V rail. **Join its GND to the Pi's GND.** If you have a big capacitor (470–1000 µF, Arduino kits often have one), put it across the servo rail to smooth the bursts. The **−** stripe goes to GND.
 
-**Is the HW-131 on the Arduino's breadboard?** That's fine, as long as its 5 V and the Uno's 5 V never share a rail. It plugs into the rails on both sides, and each side has its own yellow jumper:
-- On the side where the Uno's 5V wire goes, **pull the jumper off**, so the HW-131 doesn't power that rail.
-- On the other side, put the jumper on **5V**. That rail is for the servos only.
+**The HW-131 powers its whole breadboard:** the servos and the Arduino's parts. It plugs into the rails on both sides, and each side has its own yellow jumper: put **both on 5V**. Check the tiny **+** and **−** by its pins: + goes in the holes by the red line. The Uno's 5V pin stays unused, so the HW-131 is the only 5 V supply on that board.
 
-Its GND joins the Uno's GND through that breadboard's blue rails, which already join the Pi's.
+Its GND joins the Uno's GND (the Uno's GND wire) and the Pi's (one wire to the Pi breadboard's blue rail).
 
 ## 5. Buzzer, LEDs and the RGB LED
 - **Buzzer** (passive): + → GPIO26, − → GND.

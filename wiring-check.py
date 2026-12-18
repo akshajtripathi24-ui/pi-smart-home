@@ -355,7 +355,8 @@ def check_arduino_parts(a, only=None):
     if fails >= 3:
         results.append(("problem", "Arduino parts' power",
                         "Several Arduino parts failed together. They share the same 5V and GND strips, so check those\n"
-                        "first: are the Uno's 5V and GND wires plugged in? Measure the strips with the probe."))
+                        "first: is the HW-131 plugged in with both jumpers on 5V, and is the Uno's GND wire in a hole by\n"
+                        "the blue line? Measure the strips with the probe."))
 
 
 def check_lcd(a):
