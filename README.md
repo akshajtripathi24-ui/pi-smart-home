@@ -15,7 +15,7 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | | Feature | How |
 |---|---|---|
 | 🗑️ | **Automatic trash can** | My first project, upgraded. A hand within 15 cm of the ultrasonic sensor opens the lid (a servo). It stays open while your hand is there, and closes 5 seconds after it's gone. The website counts how often it's used. |
-| 🚨 | **Security system** | Arm it, and the PIR watches for motion. Then the camera looks for a **safe face** (DeepFace face recognition). A safe face stops the alarm and the house stays armed. Otherwise you have 15 seconds to type the code, or: siren, floodlight, "INTRUDER" on the LCD, a spoken warning and a phone alert. |
+| 🚨 | **Security system** | Arm it, and the PIR watches for motion. Then the camera looks for a **safe face** (DeepFace face recognition), or, from behind, a **safe body** (it learns today's clothes each time it sees your face). A safe person stops the alarm and the house stays armed. Otherwise you have 15 seconds to type the code, or: siren, floodlight, "INTRUDER" on the LCD, a spoken warning and a phone alert. |
 | 🙂 | **Face recognition** | **DeepFace** (Facenet512) with **OpenCV YuNet + SFace** as a backup. A page compares the two engines. Face fingerprints are saved **encrypted**, and never leave the Pi. |
 | 🚪 | **Door lock** | A second servo. It locks when you arm, and unlocks with your joystick code or the website. A safe face stops the alarm, but the door still needs the code: two steps, like real security systems. |
 | 🌦️ | **Weather and air** | Temperature and humidity (DHT22), air quality (MQ-135), and how dark it is (LDR), with 24-hour charts. |
@@ -127,7 +127,7 @@ Open http://localhost:8200, make a house password, and use the 🧪 test panel.
 |---|---|---|
 | 1 | [Wiring](docs/01-wiring.md) | Every part through the T-Cobbler, power, and safety |
 | 2 | [Setup on the Pi 5](docs/02-setup.md) | Install, test, start automatically, phone alerts |
-| 3 | [Face recognition](docs/03-face-recognition.md) | DeepFace and OpenCV, adding safe faces, privacy, honest limits |
+| 3 | [Face recognition](docs/03-face-recognition.md) | DeepFace and OpenCV, adding safe faces, body recognition from behind, privacy, honest limits |
 | 4 | [Build log](docs/04-build-log.md) | Every problem we hit, and how it was fixed |
 
 ## Files
@@ -137,7 +137,7 @@ Open http://localhost:8200, make a house password, and use the 🧪 test panel.
 | `home.py` | The brain: trash can, security, door, weather, lights, sounds, joystick, LCD, game |
 | `hardware.py` | Talks to the parts on a Pi 5 (gpiozero + lgpio) and to the Arduino over USB, or pretends to (test mode) |
 | `arduino/smarthome_helper/` | The Arduino's program: measures, reads the DHT22, runs the LCD |
-| `vision.py` | Face recognition: DeepFace and OpenCV, encrypted face fingerprints |
+| `vision.py` | Face and body recognition: DeepFace, OpenCV, NanoDet and Youtu ReID, encrypted fingerprints |
 | `index.html` | The website |
 | `setup.sh` / `setup-autostart.sh` | Install everything / start automatically |
 | `power-log.sh` | Logs the Pi's voltage every second, so you can see what happened if it switches off by itself |

@@ -18,6 +18,8 @@ import time
 import urllib.request
 from collections import deque
 
+SAFE = ("safe face", "safe body")                         # what the camera says when it knows the person
+
 DEFAULTS = {
     "trash_open_cm": 15, "trash_close_after": 5,          # the trash can (open 5 s, like the original)
     "exit_delay": 15, "entry_delay": 15, "siren_minutes": 3,
@@ -27,6 +29,7 @@ DEFAULTS = {
     "voice": True, "ntfy_server": "https://ntfy.sh", "ntfy_topic": "",
     "face_engine": "deepface", "camera": 0, "anti_spoofing": False,
     "safe_face_greet_every": 60,                         # say "welcome" to the same safe face at most once in this many s
+    "body_recognition": True, "body_hours": 12,           # recognize safe people from behind, by today's clothes (12 h)
     "joystick_swap": False, "joystick_flip_x": False, "joystick_flip_y": False,   # if the joystick's directions are wrong
     "ldr_bright_is_high": True,
 }
@@ -176,8 +179,9 @@ class Home:
             self.security.update(safe=name, safe_at=now)
         self.hw.tone(0)
         sure = " (%.0f%% sure)" % (100 * face["score"]) if face.get("score") is not None else ""
-        self.log("security", "Safe face: %s%s. %s; still armed and watching" % (
-            name, sure, "The alarm stopped" if was == "alarm" else "No alarm"))
+        self.log("security", "%s: %s%s. %s; still armed and watching" % (
+            "Safe body (today's clothes)" if face.get("result") == "safe body" else "Safe face", name, sure,
+            "The alarm stopped" if was == "alarm" else "No alarm"))
         if again and was != "alarm":
             return
         self.beep((1400, 0.08), (1900, 0.12))
@@ -374,13 +378,13 @@ class Home:
             self.start_face_check()
         elif st == "checking":
             face = sec.get("face") or {}
-            if face.get("result") == "safe face":
+            if face.get("result") in SAFE:
                 self.safe_face_seen(face, now)
             elif now >= sec["until"]:
                 self.start_alarm(now, face)
         elif st == "alarm":
             face = sec.get("face") or {}
-            if face.get("result") == "safe face":
+            if face.get("result") in SAFE:
                 self.safe_face_seen(face, now)
 
     def start_face_check(self):
@@ -395,6 +399,8 @@ class Home:
                 if self.security["state"] in ("checking", "alarm"):
                     self.security["face"] = result
             text = {"safe face": "Safe face: %s" % result.get("name"), "unknown face": "Unknown face",
+                    "safe body": "Safe body: %s, from behind (today's clothes match)" % result.get("name"),
+                    "person, no face": "Someone, but no face showing, and their body doesn't match a safe person",
                     "no face": "No face seen", "fake face": "A fake face (photo or screen)"}.get(result["result"], result["result"])
             score = " (%.0f%% match)" % (100 * result["score"]) if result.get("score") is not None else ""
             self.log("camera", text + score + (", using " + result["engine"] if result.get("engine") else ""))
