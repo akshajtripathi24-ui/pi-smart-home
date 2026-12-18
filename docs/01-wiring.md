@@ -89,7 +89,7 @@ The Arduino doesn't decide anything. It measures, shows text on the LCD, and sen
 | | DO | not used |
 
 - **The LCD:** the Arduino finds its address by itself (0x27 or 0x3F), so you don't have to. On an Uno, A4 and A5 are also the two pins marked SDA and SCL next to AREF. They're the same pins, so use either.
-- **The LDR:** brighter light makes a higher number. If yours is a module with an **AO** pin, connect VCC to 5V, GND to GND and AO to A0 instead.
+- **The LDR:** brighter light makes a higher number. Its 5V leg needs a rail with real 5V on it: if the test says it hardly changes even with a flashlight, that rail isn't powered. Mine gets its 5V from the HW-131's rail instead (with all the GNDs joined), which works too. If yours is a module with an **AO** pin, connect VCC to 5V, GND to GND and AO to A0 instead.
 - **The MQ-135:** its little heater pulls about 150 mA, too much to add to the Arduino's USB power next to the webcam. The Pi's 5V rail comes straight from its power supply, so it powers the heater instead. **AO needs no divider anymore**, because the Arduino takes 5 V.
 
 **Check it:** once the helper program is on the Arduino ([2. Setup](02-setup.md)), the LCD says **"Pi Smart Home / Waiting for Pi"** even before the Pi talks to it. When the Pi does, the Uno's little **L** light blinks. The website's Home tab then shows the light, the air and the joystick live: cover the LDR with your hand, and push the joystick around.
