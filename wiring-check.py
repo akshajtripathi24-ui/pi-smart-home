@@ -401,12 +401,21 @@ def check_ldr(a):
     if v0 > 1018:
         bad("LDR", "A0 reads full all the time: A0's row goes straight to 5V, or the 10k resistor to GND is missing.")
     else:
-        say("Light now: %.0f %%. Cover the LDR with your hand. You have 6 seconds..." % (v0 / 1023 * 100))
-        low = min([v["light"] for v in readings(a, 6)] or [v0])
-        if v0 - low >= max(40, v0 * 0.15):
-            ok("LDR", "it went from %.0f %% to %.0f %%" % (v0 / 1023 * 100, low / 1023 * 100))
+        # In a dim room the LDR may start low, so covering it can't lower it much: a flashlight works either way.
+        say("Light now: %.0f %%. Cover the LDR with your hand, then shine your phone's flashlight on it (10 s)..."
+            % (v0 / 1023 * 100))
+        seen = [v["light"] for v in readings(a, 10)] + [v0]
+        low, high = min(seen), max(seen)
+        span = "it changed between %.0f %% and %.0f %%" % (low / 1023 * 100, high / 1023 * 100)
+        if high - low >= 40:
+            ok("LDR", span)
+        elif high < 103:
+            bad("LDR", span + ", even with the flashlight. That's far too dark for a working LDR.\n"
+                       "Check that the LDR's other leg really gets 5V, and that the resistor from A0's row to GND\n"
+                       "is 10k (brown, black, orange, or on a blue resistor brown, black, black, red). A smaller one,\n"
+                       "like 1k or 220, pulls A0 down too hard.")
         else:
-            bad("LDR", "It didn't change when you covered it. Check the LDR's legs: one in a 5V row, one in A0's row,\n"
+            bad("LDR", span + ": it hardly changed. Check the LDR's legs: one in a 5V row, one in A0's row,\n"
                        "and the 10k resistor from A0's row to GND.")
     return 0
 
