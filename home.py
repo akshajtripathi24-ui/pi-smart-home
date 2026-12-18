@@ -26,7 +26,7 @@ DEFAULTS = {
     "dark_below": 25, "auto_night_light": True,            # light level (%) that counts as dark
     "voice": True, "ntfy_server": "https://ntfy.sh", "ntfy_topic": "",
     "face_engine": "deepface", "camera": 0, "anti_spoofing": False,
-    "safe_face_quiet": 120,                               # after a safe face: stay armed, but ignore motion this many s
+    "safe_face_greet_every": 60,                         # say "welcome" to the same safe face at most once in this many s
     "joystick_swap": False, "joystick_flip_x": False, "joystick_flip_y": False,   # if the joystick's directions are wrong
     "ldr_bright_is_high": True,
 }
@@ -57,7 +57,7 @@ class Home:
         self.trash = saved.get("trash", {"today": 0, "total": 0, "day": time.strftime("%Y-%m-%d"), "last": None})
         self.best_score = saved.get("best_score", 0)
         self.security = {"state": "disarmed", "since": time.time(), "until": None, "face": None, "wrong": 0,
-                         "locked_until": 0, "why": None, "quiet_until": 0, "safe": None}
+                         "locked_until": 0, "why": None, "safe": None, "safe_at": 0}
         self.door = "unlocked"
         self.lid = {"open": False, "since": 0, "hand_seen": 0, "close_at": 0}
         self.lights = dict({"night": False, "flood": False, "manual_flood": False, "manual_night": None,
@@ -163,23 +163,25 @@ class Home:
         if state != "checking":
             self.security["face"] = None
         if state in ("disarmed", "leaving"):                 # a new arming starts fresh
-            self.security.update(quiet_until=0, safe=None)
+            self.security.update(safe=None, safe_at=0)
 
     def safe_face_seen(self, face, now):
-        """A safe face while armed: no alarm, but the house STAYS ARMED. Motion is ignored for a little while,
-        so the same person walking around doesn't start a new check every few seconds."""
+        """A safe face while armed: no alarm for this motion, and the house STAYS ARMED and keeps watching.
+        The next motion is checked again. The greeting isn't repeated for someone just seen, so it isn't annoying."""
         name = face.get("name") or "someone"
-        quiet = self.cfg["safe_face_quiet"]
         with self.lock:
             was = self.security["state"]
+            again = self.security.get("safe") == name and now - self.security.get("safe_at", 0) < self.cfg["safe_face_greet_every"]
             self._set_state("armed")
-            self.security.update(quiet_until=now + quiet, safe=name)
+            self.security.update(safe=name, safe_at=now)
         self.hw.tone(0)
+        sure = " (%.0f%% sure)" % (100 * face["score"]) if face.get("score") is not None else ""
+        self.log("security", "Safe face: %s%s. %s; still armed and watching" % (
+            name, sure, "The alarm stopped" if was == "alarm" else "No alarm"))
+        if again and was != "alarm":
+            return
         self.beep((1400, 0.08), (1900, 0.12))
         self.flash = ("welcome " + name, now + 4)
-        sure = " (%.0f%% sure)" % (100 * face["score"]) if face.get("score") is not None else ""
-        self.log("security", "Safe face: %s%s%s. Still armed; motion ignored for %d s" % (
-            name, sure, ", the alarm stopped" if was == "alarm" else "", quiet))
         self.say("Welcome home, %s. The alarm stays on." % name)
         if was == "alarm":                                 # the phone already got an intruder alert
             self.notify("✅ It was %s" % name, "A safe face stopped the alarm. The house is still armed. %s"
@@ -363,10 +365,12 @@ class Home:
             self._set_state("armed")
             self.log("security", "Armed")
             self.say("Armed")
-        elif st == "armed" and s["motion"] and now >= sec.get("quiet_until", 0):
+        elif st == "armed" and s["motion"]:                   # every motion is checked, even right after a safe face
+            just_seen = now - sec.get("safe_at", 0) < self.cfg["safe_face_greet_every"]
             self._set_state("checking", until=now + self.cfg["entry_delay"])
             self.log("security", "Motion! Checking for a safe face (%d s to enter the code)" % self.cfg["entry_delay"])
-            self.say("Motion detected.")
+            if not just_seen:                                 # don't keep announcing a safe face walking around
+                self.say("Motion detected.")
             self.start_face_check()
         elif st == "checking":
             face = sec.get("face") or {}
@@ -508,9 +512,7 @@ class Home:
         else:
             page = PAGES[self.page]
             if page == "home":
-                quiet = st == "armed" and now < sec.get("quiet_until", 0)
-                lines = ("%-10s%s" % (st.capitalize(), time.strftime("%H:%M")),
-                         ("Hi " + (sec.get("safe") or "")) if quiet else "Door " + self.door)
+                lines = ("%-10s%s" % (st.capitalize(), time.strftime("%H:%M")), "Door " + self.door)
             elif page == "weather":
                 t, h = s["temp"], s["humidity"]
                 lines = ("Temp %s" % ("%.1fC %.0fF" % (t, t * 9 / 5 + 32) if t is not None else "--"),
@@ -558,7 +560,7 @@ class Home:
             return {
                 "security": {"state": sec["state"], "left": max(0, round(sec["until"] - now)) if sec["until"] else None,
                              "face": sec.get("face"), "locked_for": max(0, round(sec["locked_until"] - now)),
-                             "quiet_for": max(0, round(sec.get("quiet_until", 0) - now)), "safe": sec.get("safe"),
+                             "safe": sec.get("safe"), "safe_ago": round(now - sec["safe_at"]) if sec.get("safe_at") else None,
                              "wrong": sec["wrong"]},
                 "door": self.door, "lid": self.lid["open"], "trash": self.trash, "lights": dict(self.lights),
                 "sensors": dict(self.sensors), "lcd": getattr(self, "lcd_lines", ["", ""]), "page": PAGES[self.page],
