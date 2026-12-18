@@ -138,6 +138,7 @@ Open http://localhost:8200, make a house password, and use the 🧪 test panel.
 | `vision.py` | Face recognition: DeepFace and OpenCV, encrypted face fingerprints |
 | `index.html` | The website |
 | `setup.sh` / `setup-autostart.sh` | Install everything / start automatically |
+| `power-log.sh` | Logs the Pi's voltage every second, so you can see what happened if it switches off by itself |
 | `upload-arduino.sh` | Puts the helper program on the Arduino, from the Pi |
 | `wiring-check.py` | Tests every part one at a time and says what to fix (or just one: `wiring-check.py green`, `wiring-check.py camera`); `probe` turns the Arduino into a voltmeter |
 | `link-test.py` | Tests that the Pi and the Arduino can talk to each other over USB, both ways, and says what to fix |

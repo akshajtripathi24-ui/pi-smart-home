@@ -20,6 +20,8 @@ Two boards do the work, and **you don't need to buy anything:**
 - `vcgencmd get_throttled` should say `throttled=0x0`. Anything else means the voltage dropped.
 - `vcgencmd pmic_read_adc EXT5V_V` should show about 5.0–5.2 V. Below 4.8 V is too low.
 
+**If the Pi switches off by itself,** run `bash power-log.sh` in a second Terminal before it happens. It saves the voltage every second, so after the Pi starts again, `tail -20 power-log.txt` shows what the power did just before it switched off.
+
 To find a short, pull the Uno's 5V and GND wires off its breadboard and plug in just the Arduino. If its cable stays cool, unplug it, put one part back, plug it in again and feel the cable. The part that makes it warm is the one with the short.
 
 **A 3 A power supply** (the boot screen says `max-current 3000`) is enough, as long as the servos have their own power. But the Pi then limits all its USB ports together to 600 mA, so if a USB part won't turn on, unplug one you don't need yet, like the webcam.
