@@ -7,7 +7,10 @@
 2. The **webcam** looks for faces for up to about 10 seconds, while the countdown runs. It only runs then, so it doesn't slow down the Pi the rest of the time.
 3. Each face becomes a **face fingerprint**: a list of numbers (an *embedding*). The same person's fingerprints are close together, and different people's are far apart.
 4. The fingerprint is compared with every safe face. Closeness is measured by **cosine similarity** (1 = identical).
-5. **Close enough** (above the engine's limit) means **a safe face**: the alarm stands down, and it says "Welcome home". **Not close enough, or no face**, means the countdown continues: type the code, or the alarm goes off.
+5. **Close enough** (above the engine's limit) means **a safe face**: the countdown stops, it says "Welcome home, Akshaj. The alarm stays on.", and the house **stays armed** with the door locked. For the next 2 minutes, motion is ignored, so you can walk around without starting a new check every few seconds. After that, motion starts a new check. **Not close enough, or no face**, means the countdown continues: type the code, or the alarm goes off.
+   - A safe face seen **during the alarm** stops the siren and goes back to armed too, and your phone gets a second alert saying who it was.
+   - Want a longer or shorter quiet time? Add `"safe_face_quiet": 300` (in seconds) to `config.json`.
+   - To switch the alarm **off**, use your code (joystick or website).
 6. **At night**, the LDR notices it's dark and the floodlight turns on first, so the camera can see.
 
 ## The two engines
@@ -42,7 +45,8 @@ It saves up to 12 fingerprints per person for each engine. More photos in differ
 - Point the camera inside your home, not at the street or the neighbors.
 
 ## Honest limits
-- **A photo of a safe person can fool a normal camera.** That's why a safe face stops the alarm, but **the door still needs your code**.
+- **A photo of a safe person can fool a normal camera.** That's why a safe face only stops the alarm: the house stays armed and **the door still needs your code**.
+- **For the 2 quiet minutes after a safe face, the PIR doesn't start a new check.** Someone who walks in right behind you in that time wouldn't set off the alarm. Keep it short.
   - DeepFace can also try to spot photos and screens (**anti-spoofing**). Install PyTorch (`venv/bin/pip install torch`) and add `"anti_spoofing": true` to `config.json`.
 - **Bodies don't work for recognizing *who* someone is.** Clothes change and bodies look alike. Faces decide who it is.
 - **It needs light**, and works best facing the camera. Glasses, hats and masks make it harder.

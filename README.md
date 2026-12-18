@@ -15,7 +15,7 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | | Feature | How |
 |---|---|---|
 | 🗑️ | **Automatic trash can** | My first project, upgraded. A hand within 15 cm of the ultrasonic sensor opens the lid (a servo). It stays open while your hand is there, and closes 5 seconds after it's gone. The website counts how often it's used. |
-| 🚨 | **Security system** | Arm it, and the PIR watches for motion. Then the camera looks for a **safe face** (DeepFace face recognition). A safe face stops the alarm. Otherwise you have 15 seconds to type the code, or: siren, floodlight, "INTRUDER" on the LCD, a spoken warning and a phone alert. |
+| 🚨 | **Security system** | Arm it, and the PIR watches for motion. Then the camera looks for a **safe face** (DeepFace face recognition). A safe face stops the alarm and the house stays armed. Otherwise you have 15 seconds to type the code, or: siren, floodlight, "INTRUDER" on the LCD, a spoken warning and a phone alert. |
 | 🙂 | **Face recognition** | **DeepFace** (Facenet512) with **OpenCV YuNet + SFace** as a backup. A page compares the two engines. Face fingerprints are saved **encrypted**, and never leave the Pi. |
 | 🚪 | **Door lock** | A second servo. It locks when you arm, and unlocks with your joystick code or the website. A safe face stops the alarm, but the door still needs the code: two steps, like real security systems. |
 | 🌦️ | **Weather and air** | Temperature and humidity (DHT22), air quality (MQ-135), and how dark it is (LDR), with 24-hour charts. |

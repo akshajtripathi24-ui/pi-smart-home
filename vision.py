@@ -2,7 +2,7 @@
 
 When the PIR sees motion while the alarm is armed, the camera (the Logitech webcam, on USB) looks for faces for a few
 seconds. Each face is turned into a "face fingerprint": a list of numbers (an embedding) that's close to the numbers
-for the same person, and far from anyone else's. If it's close enough to a safe face, the alarm stands down.
+for the same person, and far from anyone else's. If it's close enough to a safe face, there's no alarm (the house stays armed).
 
 Two engines, so you can compare them:
   deepface: DeepFace with the Facenet512 model and the YuNet face finder (the main one)

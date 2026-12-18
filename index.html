@@ -427,7 +427,7 @@ function render() {
   $('hstate').className = 'state ' + sec.state; $('hstate').textContent = STATES[sec.state];
   const face = sec.face || {};
   $('hstate2').textContent = sec.state === 'leaving' ? `Armed in ${sec.left} s: time to leave!` : sec.state === 'checking' ? `${sec.left} s to type the code. Camera: ${face.result || 'looking…'}` :
-    sec.state === 'alarm' ? `The alarm is going off! Camera saw: ${face.result || 'nothing'}` : sec.state === 'armed' ? 'Watching for motion.' :
+    sec.state === 'alarm' ? `The alarm is going off! Camera saw: ${face.result || 'nothing'}` : sec.state === 'armed' ? (sec.quiet_for > 0 ? `Still armed. ${sec.safe || 'A safe face'} was seen, so motion is ignored for ${sec.quiet_for} s.` : 'Watching for motion.') :
     sec.locked_for ? `Too many wrong codes: wait ${sec.locked_for} s` : 'The alarm is off.';
   $('harm').disabled = sec.state !== 'disarmed'; $('hdisarm').disabled = sec.state === 'disarmed';
   $('hdoor').textContent = s.door; $('hlid').textContent = s.lid ? 'open' : 'closed';
