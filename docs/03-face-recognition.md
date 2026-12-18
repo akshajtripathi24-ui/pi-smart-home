@@ -26,16 +26,26 @@ If DeepFace isn't ready (still loading, or not installed), it uses OpenCV instea
 ## Body recognition: when your back is to the camera
 A face only works when you face the camera. So the house also learns what the **rest of you** looks like:
 1. Each time it recognizes a safe face, it finds that person's whole body in the same photo (**NanoDet**, which finds people) and turns it into a **body fingerprint** of 768 numbers (**Youtu ReID**). That's mostly your clothes, plus your shape.
-2. Later, if the PIR sees motion and no face is showing, it compares each body it sees with the average of the safe people's body fingerprints.
-3. A body counts as a safe person only if it's **close enough** (similarity above **0.75**) **in 2 photos**. Then there's no alarm, and the house stays armed, like with a safe face. The log says "Safe body (today's clothes)".
+2. It keeps those fingerprints as **outfits**: if you're wearing clothes it has seen you in before, they join that outfit; new clothes start a new outfit. It remembers your **10 most recent outfits**, each for **30 days** after it last saw your face in them.
+3. Later, if the PIR sees motion and no face is showing, it compares each body it sees with every outfit of every safe person.
+4. A body counts as a safe person only if it's **close enough** to one of their outfits (similarity above **0.75**) **in 2 photos**. Then there's no alarm, and the house stays armed, like with a safe face. The log says "Safe body (clothes it has seen you in)".
+
+### Different clothes
+**Clothes you've worn before work from behind**, even on another day. **Clothes it has never seen you in don't**, until it sees your face in them once: then it learns that outfit too. To teach it an outfit straight away, add your face again on the Faces tab (same name): that also saves what you're wearing.
+
+So in new clothes, walking in with your back to the camera starts the countdown. **Turn round and face the camera**: it keeps looking until the countdown runs out (and while the alarm is going off), so your face stops it, and from then on it knows that outfit. (It stops looking after an unknown face or a fake one.)
+
+Why it can't just ignore clothes: the body fingerprint is mostly clothes. Models that try to recognize people **in different clothes** (by body shape, hair, or the way they walk) exist, but in published tests they pick the right person only about half the time. For an alarm, that would mean false alarms, or worse, letting a stranger of your build through. Your face is the part that doesn't change, so that's what it learns new clothes from.
 
 The rules that keep it safe:
-- **Clothes change, so body fingerprints only last 12 hours.** After that, it has to see your face again. (Change it with `"body_hours"` in `config.json`.)
+- **Only 10 outfits, for 30 days.** Each outfit it remembers is one more thing a stranger could look like (tested below). Change them with `"body_outfits"` and `"body_days"` in `config.json`.
 - **A face beats a body.** If a face is showing and it isn't a safe face, that body is never checked, and if it saw an unknown face during the check, a body can't stop the countdown.
-- It needs your face first: on the Faces tab, each person says "🧍 body: learned 2 h ago", or "not yet".
+- It needs your face first: on the Faces tab, each person says "🧍 3 outfits remembered (last seen 2 h ago)", or "no outfits yet".
 - To switch it off, add `"body_recognition": false` to `config.json`.
 
 **How well it works:** I tested it on Market-1501 (photos of 1,501 people from 6 cameras). Comparing photos from one camera with the average of 4 photos from another camera: at 0.75, **82%** of the same person's photos matched, and **0.03%** of strangers' photos did (3 in 10,000). Then, through the real code with up to 4 photos per check, it recognized the same person from a different camera **47 times out of 60**, and wrongly recognized a stranger **0 times out of 60**.
+
+**With many outfits:** each saved outfit gives a stranger one more chance to match. Using 10 Market-1501 people as one person's 10 outfits: **0.3%** of strangers' photos matched one of the 10 (with 20 outfits, 0.8%; with 30, 1.1%). That's why it keeps 10. Through the real code, it recognized that person in any of their 10 outfits from other cameras **26 times out of 29**, and wrongly recognized a stranger **0 times out of 49**.
 
 ## Adding a safe face
 ![The Faces tab: safe faces, the engine choice and the comparison](images/website-faces.jpg)
@@ -49,7 +59,7 @@ It saves up to 12 fingerprints per person for each engine. More photos in differ
 
 ## Privacy
 - **Only add someone's face with their permission.** Talk it over with your parents.
-- The Pi saves **fingerprints, not photos**, **encrypted** (AES-GCM), in `data/faces.bin`. Body fingerprints are kept there too, only for people already added with their yes, and are forgotten after 12 hours.
+- The Pi saves **fingerprints, not photos**, **encrypted** (AES-GCM), in `data/faces.bin`. Body fingerprints (up to 10 outfits each) are kept there too, only for people already added with their yes, and each outfit is forgotten 30 days after it was last seen.
   - The key is in `data/faces.key`, readable only by your user.
   - The house must recognize faces even when nobody's signed in, so the key has to live on the Pi. The encryption protects the files if they're ever copied or shared by mistake.
 - Snapshots from the camera are encrypted too. The last 20 are kept, and you can see them on the website, behind the house password.
@@ -59,9 +69,9 @@ It saves up to 12 fingerprints per person for each engine. More photos in differ
 
 ## Honest limits
 - **A photo of a safe person can fool a normal camera.** That's why a safe face only stops the alarm: the house stays armed and **the door still needs your code**.
-- **While you're home and it's armed, the camera has to recognize you each time the PIR sees motion**: your face, or (from behind) your body, once it has seen your face that day. If it can't, the countdown runs: face it, or type the code. That's on purpose, so a stranger right behind you still sets off the alarm.
+- **While you're home and it's armed, the camera has to recognize you each time the PIR sees motion**: your face, or (from behind) your body, in clothes it has seen you in. If it can't, the countdown runs: face it, or type the code. That's on purpose, so a stranger right behind you still sets off the alarm.
   - DeepFace can also try to spot photos and screens (**anti-spoofing**). Install PyTorch (`venv/bin/pip install torch`) and add `"anti_spoofing": true` to `config.json`.
-- **A body is weaker proof than a face.** Someone wearing clothes very like yours, from behind, could be taken for you. That's why it needs 2 matching photos, only lasts 12 hours, and never overrules an unknown face. If that worries you, switch it off with `"body_recognition": false`.
+- **A body is weaker proof than a face.** Someone wearing clothes very like yours, from behind, could be taken for you. That's why it needs 2 matching photos, keeps only 10 outfits for 30 days, and never overrules an unknown face. If that worries you, switch it off with `"body_recognition": false`.
 - **Body recognition needs most of the body in view**, standing or walking. Sitting down, very close to the camera, or in the dark, it may not find a body at all.
 - **It needs light**, and works best facing the camera. Glasses, hats and masks make it harder.
 - **Twins and close relatives** can look alike to it too.

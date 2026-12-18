@@ -324,7 +324,7 @@ button.danger{background:linear-gradient(180deg,#fb7185,#e11d48);color:#fff}
     <div class="check"><input type="checkbox" id="fconsent"><label for="fconsent" style="margin:0">They said yes to having their face added</label></div>
     <div class="bar"><button id="fadd">📸 Look at the camera (6 s)</button></div>
     <div class="err" id="fmsg"></div>
-    <div class="note">The Pi saves a "face fingerprint" (a list of numbers), not a photo, and keeps it encrypted. When it recognizes someone's face, it also learns a "body fingerprint" (mostly today's clothes), so it knows them from behind. It forgets that after 12 hours. Only add people who said yes, and point the camera inside your home.</div>
+    <div class="note">The Pi saves a "face fingerprint" (a list of numbers), not a photo, and keeps it encrypted. When it recognizes someone's face, it also learns a "body fingerprint" of what they're wearing, so it knows them from behind in clothes it has seen them in (up to 10 outfits, each forgotten after 30 days). Only add people who said yes, and point the camera inside your home.</div>
   </section>
   <section class="card">
     <h2>🧠 Face recognition engine</h2>
@@ -448,8 +448,8 @@ function render() {
     ['Lid servo', s.lid ? 'open' : 'closed'], ['Door servo', s.door]].map(([k, v]) => `<div class="part"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
   $('testcard').classList.toggle('hide', !s.test);
   if (s.test) {
-    const names = ['nobody', 'stranger', 'stranger-back', ...s.faces.people.flatMap(p => [p.name, 'back:' + p.name])];
-    const label = n => n === 'nobody' ? '🚫 nobody' : n === 'stranger' ? '🕵️ a stranger' : n === 'stranger-back' ? '🕵️ a stranger, from behind' : n.startsWith('back:') ? '🔙 ' + esc(n.slice(5)) + ', from behind' : '🙂 ' + esc(n);
+    const names = ['nobody', 'stranger', 'stranger-back', ...s.faces.people.flatMap(p => [p.name, 'back:' + p.name, 'newclothes:' + p.name])];
+    const label = n => n === 'nobody' ? '🚫 nobody' : n === 'stranger' ? '🕵️ a stranger' : n === 'stranger-back' ? '🕵️ a stranger, from behind' : n.startsWith('back:') ? '🔙 ' + esc(n.slice(5)) + ', from behind' : n.startsWith('newclothes:') ? '👕 ' + esc(n.slice(11)) + ', from behind, in clothes it hasn\'t seen' : '🙂 ' + esc(n);
     const h = names.map(n => `<button class="ghost small" data-sees="${esc(n)}" style="${s.faces.sees === n ? 'box-shadow:var(--glow);border-color:var(--accent)' : ''}">${label(n)}</button>`).join('');
     if ($('testsees').dataset.h !== h) { $('testsees').innerHTML = h; $('testsees').dataset.h = h;
       $('testsees').querySelectorAll('[data-sees]').forEach(b => b.onclick = () => post('/api/test', {what: 'sees:' + b.dataset.sees}).then(load)); }
@@ -524,7 +524,7 @@ function drawWeather() {
 function drawFaces() {
   const f = S.faces;
   const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
-  const ph = f.people.map(p => `<div class="person">🙂 <b>${esc(p.name)}</b><span class="muted" style="font-size:12px">${p.engines.join(', ')} · 🧍 body: ${p.body ? 'learned ' + ago(p.body_at) : 'not yet (it learns when it sees your face)'}</span><button class="ghost small" data-remove="${esc(p.name)}">Remove</button></div>`).join('') || '<p class="muted">No safe faces yet.</p>';
+  const ph = f.people.map(p => `<div class="person">🙂 <b>${esc(p.name)}</b><span class="muted" style="font-size:12px">${p.engines.join(', ')} · 🧍 ${p.body ? p.body + (p.body === 1 ? ' outfit' : ' outfits') + ' remembered (last seen ' + ago(p.body_at) + ')' : 'no outfits yet (it learns what you wear when it sees your face)'}</span><button class="ghost small" data-remove="${esc(p.name)}">Remove</button></div>`).join('') || '<p class="muted">No safe faces yet.</p>';
   if ($('flist').dataset.h !== ph) { $('flist').innerHTML = ph; $('flist').dataset.h = ph;
     $('flist').querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { if (confirm('Remove ' + b.dataset.remove + "'s face?")) act('/api/faces/remove', {name: b.dataset.remove}); }); }
   const eh = ['deepface', 'opencv'].map(e => `<div class="check"><input type="radio" name="feng" value="${e}" id="feng-${e}"${f.engine === e ? ' checked' : ''}><label for="feng-${e}" style="margin:0">${e === 'deepface' ? 'DeepFace (Facenet512): the main one' : 'OpenCV (YuNet + SFace): lighter and faster'} · <span style="color:${['ok', 'pretend'].includes(f.status[e]) ? 'var(--good)' : 'var(--warn)'}">${esc(f.status[e])}</span></label></div>`).join('') +

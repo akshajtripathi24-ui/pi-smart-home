@@ -10,8 +10,9 @@ Two engines, so you can compare them:
 
 Body recognition (for when your back is to the camera): each time it recognizes a safe face, it also saves a "body
 fingerprint" of that person from the same photo, using OpenCV's NanoDet (finds people) and Youtu ReID (turns a whole
-body, mostly the clothes, into 768 numbers). Clothes change, so body fingerprints only count for 12 hours. A body only
-counts if it matches in 2 photos, and never if that person's face is showing and isn't a safe face.
+body, mostly the clothes, into 768 numbers). It remembers each outfit you've been seen in (up to 10, for 30 days), so
+clothes you've worn before work from behind. Clothes it has never seen you in don't, until it sees your face in them
+once. A body only counts if it matches in 2 photos, and never if that person's face is showing and isn't a safe face.
 
 Privacy: face and body fingerprints are saved encrypted (AES-GCM) in data/, and snapshots too. Nothing is ever uploaded.
 Only add someone's face with their permission.
@@ -44,8 +45,17 @@ REID = "person_reid_youtu_2021nov.onnx"               # body fingerprints (the f
 # How close two body fingerprints must be. Measured on Market-1501 (1,501 people, 6 cameras), comparing one camera's photos
 # with the average of 4 photos from another camera: at 0.75, 82% of the same person's photos matched, and 0.03% of
 # strangers' photos did (3 in 10,000). Needing 2 matching photos makes a stranger much less likely still.
+# Each outfit it remembers is one more thing a stranger could match: with 10 outfits, 0.3% of strangers' photos
+# matched one of them (with 20, 0.8%; with 30, 1.1%). So it keeps the 10 most recent.
 BODY_MATCH = 0.75
 BODY_PHOTOS = 2
+OUTFIT_PHOTOS = 10                                    # body fingerprints kept for each outfit
+
+
+def centroid(prints):
+    """The average of some fingerprints, scaled to length 1."""
+    c = np.mean(prints, axis=0)
+    return c / (np.linalg.norm(c) + 1e-9)
 
 
 def find_people(net, frame, sure=0.5):
@@ -167,9 +177,14 @@ class FaceID:
     # ------------------------------------------------------------ the safe faces, saved encrypted
     def _load(self):
         try:
-            return json.loads(self.locker.read(self.file, "faces"))
+            people = json.loads(self.locker.read(self.file, "faces"))
         except (OSError, ValueError):
             return {}
+        for p in people.values():
+            old = p.pop("body", None)                        # (the first version kept one list: today's clothes only)
+            if old:
+                p["outfits"] = [{"fps": [b["fp"] for b in old][-OUTFIT_PHOTOS:], "first": old[0]["t"], "last": old[-1]["t"]}]
+        return people
 
     def _save(self):
         self.locker.write(self.file, json.dumps(self.people).encode(), "faces")
@@ -177,19 +192,21 @@ class FaceID:
     def list_people(self):
         out = []
         for n, p in sorted(self.people.items()):
-            body = self._fresh_bodies(p)
+            outfits = self._outfits(p)
             out.append({"name": n, "added": p["added"], "engines": [e for e in ENGINES if p.get(e)],
-                        "body": len(body), "body_at": max((b["t"] for b in body), default=None)})
+                        "body": len(outfits), "body_at": outfits[0]["last"] if outfits else None})
         return out
 
-    # ------------------------------------------------------------ body fingerprints ("today's clothes")
-    def _fresh_bodies(self, person, now=None):
-        """This person's body fingerprints from the last 12 hours (clothes change, so older ones don't count)."""
-        oldest = (now or time.time()) - 3600 * self.cfg.get("body_hours", 12)
-        return [b for b in person.get("body", []) if b["t"] >= oldest]
+    # ------------------------------------------------------------ body fingerprints: the outfits it has seen you in
+    def _outfits(self, person, now=None):
+        """This person's outfits, most recently seen first. Each is up to 10 body fingerprints of them in one set of
+        clothes. An outfit is forgotten when it hasn't been seen with their face for `body_days` (30) days."""
+        oldest = (now or time.time()) - 86400 * self.cfg.get("body_days", 30)
+        return sorted((o for o in person.get("outfits", []) if o["last"] >= oldest), key=lambda o: -o["last"])
 
     def learn_body(self, frame, name, face_box, now=None):
-        """A safe face was just recognized: save what the rest of them looks like right now (at most every 3 s)."""
+        """A safe face was just recognized: remember what they're wearing. Clothes it has seen them in before get one more
+        photo; new clothes become a new outfit (it keeps the 10 most recently seen)."""
         now = now or time.time()
         if self.status.get("body") != "ok" or name not in self.people:
             return False
@@ -197,31 +214,44 @@ class FaceID:
         if len(bodies) != 1:                                  # not sure which body is theirs: don't guess
             return False
         fp = body_print(self._reid, frame, bodies[0])
+        if fp is None:
+            return False
         with self.lock:
             p = self.people[name]
-            fresh = self._fresh_bodies(p, now)
-            if fp is None or (fresh and now - fresh[-1]["t"] < 3):
-                return False
-            p["body"] = (fresh + [{"t": now, "fp": fp}])[-20:]
+            outfits = self._outfits(p, now)
+            scores = [float(np.dot(fp, centroid(o["fps"]))) for o in outfits]
+            if outfits and now - outfits[0]["last"] < 120:   # seen a moment ago: still the same clothes
+                same = outfits[0]
+            elif scores and max(scores) >= BODY_MATCH:       # clothes it has seen them in before
+                same = outfits[scores.index(max(scores))]
+            else:                                            # new clothes
+                same = {"fps": [], "first": now}
+                outfits.append(same)
+            same["fps"] = (same["fps"] + [fp])[-OUTFIT_PHOTOS:]
+            same["last"] = now
+            c = centroid(same["fps"])                        # one photo that didn't look like it can make a second copy
+            for o in [o for o in outfits if o is not same]:  # of the same clothes: if they match now, join them
+                if float(np.dot(c, centroid(o["fps"]))) >= BODY_MATCH:
+                    same["fps"] = (o["fps"] + same["fps"])[-OUTFIT_PHOTOS:]
+                    same["first"] = min(same["first"], o["first"])
+                    outfits.remove(o)
+            outfits.sort(key=lambda o: -o["last"])
+            p["outfits"] = outfits[:self.cfg.get("body_outfits", 10)]
             self._save()
         return True
 
     def match_body(self, frame, face_boxes, now=None):
         """The best-matching safe person for any body in this photo whose face isn't showing: (name, score) or (None, -1).
-        A body with a face showing is skipped: the face already said who it is (or that it's not a safe face)."""
+        A body with a face showing is skipped: the face already said who it is (or that it's not a safe face).
+        Every outfit counts: it only has to look like one of the outfits it has seen you in."""
         best = (None, -1.0)
         bodies = [b for b in find_people(self._people_net, frame) if not any(inside(f, b) for f in face_boxes)]
         if not bodies:
             return best, 0
-        saved = {}
-        for name, p in self.people.items():
-            fresh = self._fresh_bodies(p, now)
-            if fresh:
-                c = np.mean([b["fp"] for b in fresh], axis=0)
-                saved[name] = c / (np.linalg.norm(c) + 1e-9)
+        saved = [(name, centroid(o["fps"])) for name, p in self.people.items() for o in self._outfits(p, now)]
         for box in bodies:
             fp = body_print(self._reid, frame, box)
-            for name, c in (saved.items() if fp is not None else ()):
+            for name, c in (saved if fp is not None else ()):
                 s = float(np.dot(fp, c))
                 if s > best[1]:
                     best = (name, s)
@@ -324,6 +354,7 @@ class FaceID:
         if not engines:
             raise ValueError("No face engine is ready yet. Check the Faces tab for what's missing.")
         got = {e: [] for e in engines}
+        seen = []                                            # (photo, face box): to learn what they're wearing too
         self.busy, photos = True, 0
         try:
             for frame in self.frames(seconds, every=0.5):
@@ -332,6 +363,8 @@ class FaceID:
                     found = self.faces(frame, e)
                     if len(found) == 1:                      # exactly one face, so we know it's them
                         got[e].append(found[0][1])
+                        if e == engines[0]:
+                            seen.append((frame, found[0][0]))
         finally:
             self.busy = False
         if not photos:
@@ -344,6 +377,9 @@ class FaceID:
                 if prints:
                     person[e] = (person.get(e, []) + prints)[-12:]
             self._save()
+        if self.status.get("body") == "ok":                  # and their clothes (adding your face again = "learn this outfit")
+            for frame, box in seen[::3][:4]:
+                self.learn_body(frame, name, box)
         return {e: len(v) for e, v in got.items()}
 
     # ------------------------------------------------------------ is this a safe face?
@@ -374,7 +410,7 @@ class FaceID:
                                 "score": round(score, 3), "engine": engine}
                     if best["result"] == "safe face":
                         if bodies_on:
-                            self.learn_body(frame, name, box)    # remember today's clothes, for when their back is turned
+                            self.learn_body(frame, name, box)    # remember what they're wearing, for when their back is turned
                         break
                 if best["result"] == "safe face":
                     break
@@ -441,15 +477,16 @@ class TestFaceID:
         self.cfg, self.people, self.busy = cfg, {}, False
         self.engine = cfg.get("face_engine", "deepface")
         self.status = {"deepface": "pretend", "opencv": "pretend", "camera": "pretend", "encrypted": True, "body": "pretend"}
-        self.sees = "nobody"          # set by the test panel: a name, "back:" + a name (from behind), "stranger", "stranger-back" or "nobody"
-        self.face_seen = {}           # name -> when their face was last recognized (that's when it learns their body)
+        self.sees = "nobody"          # set by the test panel: a name, "back:" + a name (from behind, in clothes it has seen),
+                                      # "newclothes:" + a name (from behind, in clothes it hasn't), "stranger", "stranger-back" or "nobody"
+        self.face_seen = {}           # name -> when their face was last recognized (that's when it learns their clothes)
 
     def ready(self, engine):
         return True
 
     def _body_fresh(self, name):
         t = self.face_seen.get(name)
-        return t if t and time.time() - t < 3600 * self.cfg.get("body_hours", 12) else None
+        return t if t and time.time() - t < 86400 * self.cfg.get("body_days", 30) else None
 
     def list_people(self):
         return [{"name": n, "added": p["added"], "engines": list(ENGINES), "body": 1 if self._body_fresh(n) else 0,
@@ -470,6 +507,8 @@ class TestFaceID:
             return {"result": "safe face", "name": self.sees, "score": round(random.uniform(0.78, 0.9), 3), "engine": self.engine}
         if self.sees == "nobody":
             return {"result": "no face", "engine": self.engine}
+        if self.sees.startswith("newclothes:"):              # clothes it has never seen them in: just a person
+            return {"result": "person, no face", "engine": self.engine}
         if self.sees.startswith("back:") or self.sees == "stranger-back":
             name = self.sees[5:]
             if name in self.people and self._body_fresh(name) and self.cfg.get("body_recognition", True):

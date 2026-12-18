@@ -29,7 +29,8 @@ DEFAULTS = {
     "voice": True, "ntfy_server": "https://ntfy.sh", "ntfy_topic": "",
     "face_engine": "deepface", "camera": 0, "anti_spoofing": False,
     "safe_face_greet_every": 60,                         # say "welcome" to the same safe face at most once in this many s
-    "body_recognition": True, "body_hours": 12,           # recognize safe people from behind, by today's clothes (12 h)
+    "body_recognition": True, "body_days": 30, "body_outfits": 10,   # recognize safe people from behind: the last 10
+                                                           # outfits it saw their face in, each for 30 days
     "joystick_swap": False, "joystick_flip_x": False, "joystick_flip_y": False,   # if the joystick's directions are wrong
     "ldr_bright_is_high": True,
 }
@@ -59,6 +60,7 @@ class Home:
         self.history = deque(saved.get("history", []), maxlen=1440)   # one reading a minute, for 24 hours
         self.trash = saved.get("trash", {"today": 0, "total": 0, "day": time.strftime("%Y-%m-%d"), "last": None})
         self.best_score = saved.get("best_score", 0)
+        self._looking, self._check_n = False, 0               # is the camera checking now; which check is the latest
         self.security = {"state": "disarmed", "since": time.time(), "until": None, "face": None, "wrong": 0,
                          "locked_until": 0, "why": None, "safe": None, "safe_at": 0}
         self.door = "unlocked"
@@ -180,7 +182,7 @@ class Home:
         self.hw.tone(0)
         sure = " (%.0f%% sure)" % (100 * face["score"]) if face.get("score") is not None else ""
         self.log("security", "%s: %s%s. %s; still armed and watching" % (
-            "Safe body (today's clothes)" if face.get("result") == "safe body" else "Safe face", name, sure,
+            "Safe body (clothes it has seen you in)" if face.get("result") == "safe body" else "Safe face", name, sure,
             "The alarm stopped" if was == "alarm" else "No alarm"))
         if again and was != "alarm":
             return
@@ -382,24 +384,43 @@ class Home:
                 self.safe_face_seen(face, now)
             elif now >= sec["until"]:
                 self.start_alarm(now, face)
+            else:
+                self._look_again(sec["until"] - now)
         elif st == "alarm":
             face = sec.get("face") or {}
             if face.get("result") in SAFE:
                 self.safe_face_seen(face, now)
+            else:
+                self._look_again(10)
 
-    def start_face_check(self):
+    def _look_again(self, left):
+        """The last look found no face to go by (maybe their back was turned, in clothes it hasn't seen): look again, so
+        turning round to face the camera still works, until the countdown runs out, or while the alarm is going off.
+        Not after an unknown or fake face: those stay."""
+        face = self.security.get("face") or {}
+        if not self._looking and face.get("result") in ("no face", "person, no face") and left >= 3:
+            self.start_face_check(min(10, left - 1), again=True)
+
+    def start_face_check(self, seconds=None, again=False):
         """The camera looks for a safe face while the countdown runs (in the background, so nothing else waits)."""
+        self._looking, self._check_n = True, self._check_n + 1
+        n = self._check_n
+
         def check():
-            seconds = max(3, min(10, self.cfg["entry_delay"] - 2))
             try:
-                result = self.faces.identify(seconds)
+                result = self.faces.identify(seconds or max(3, min(10, self.cfg["entry_delay"] - 2)))
             except Exception as e:
                 result = {"result": "camera error", "why": str(e)[:80]}
             with self.lock:
-                if self.security["state"] in ("checking", "alarm"):
-                    self.security["face"] = result
+                old = self.security.get("face") or {}
+                if n == self._check_n:                       # (an older check finishing late doesn't count)
+                    self._looking = False
+                    if self.security["state"] in ("checking", "alarm"):
+                        self.security["face"] = result
+            if again and result["result"] == old.get("result"):
+                return                                       # the same as last time: don't fill the log
             text = {"safe face": "Safe face: %s" % result.get("name"), "unknown face": "Unknown face",
-                    "safe body": "Safe body: %s, from behind (today's clothes match)" % result.get("name"),
+                    "safe body": "Safe body: %s, from behind (clothes it has seen them in)" % result.get("name"),
                     "person, no face": "Someone, but no face showing, and their body doesn't match a safe person",
                     "no face": "No face seen", "fake face": "A fake face (photo or screen)"}.get(result["result"], result["result"])
             score = " (%.0f%% match)" % (100 * result["score"]) if result.get("score") is not None else ""
