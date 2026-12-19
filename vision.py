@@ -179,7 +179,7 @@ class NightFaces:
         self.dark_below = float(cfg.get("night_below", 90))           # average brightness (0-255) that counts as dark
         self.sure = float(cfg.get("face_sure", 0.5))
         self._centers = {}
-        self.last_dark = False
+        self.last_dark = False                               # (for the website: was the last picture dark?)
 
     @staticmethod
     def denoise(img):
@@ -187,13 +187,14 @@ class NightFaces:
         return cv2.fastNlMeansDenoisingColored(img, None, 7, 7, 5, 15)
 
     def find(self, frame):
-        """Every face: [(x, y, w, h, 5 landmarks, how sure)], in the full photo's pixels. Looks at a 640-wide copy."""
+        """Every face: ([(box, 5 landmarks, how sure)], was it dark), in the full photo's pixels. Looks at a 640-wide copy."""
         import cv2
         h, w = frame.shape[:2]
         k = min(1.0, 640.0 / max(h, w))
         small = cv2.resize(frame, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else frame
-        self.last_dark = float(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).mean()) < self.dark_below
-        if self.last_dark:
+        dark = float(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).mean()) < self.dark_below
+        self.last_dark = dark
+        if dark:
             small = self.denoise(small)
         size = 640
         canvas = np.zeros((size, size, 3), np.uint8)
@@ -218,18 +219,18 @@ class NightFaces:
             marks += [np.tile(p, 5) + mm for p, mm in zip(cc, m)]
             scores += s[keep].tolist()
         if not boxes:
-            return []
+            return [], dark
         idx = np.array(cv2.dnn.NMSBoxes([[float(v) for v in bx] for bx in boxes], scores, self.sure, 0.4)).reshape(-1)
-        return [(np.array(boxes[i], np.float32) / k, marks[i].astype(np.float32) / k, scores[i]) for i in idx]
+        return [(np.array(boxes[i], np.float32) / k, marks[i].astype(np.float32) / k, scores[i]) for i in idx], dark
 
-    def print_of(self, frame, box, marks):
+    def print_of(self, frame, box, marks, dark=False):
         """The 512-number face print of one face."""
         import cv2
         x, y, w, h = box
         pad = 0.4 * max(w, h)                                # cut out the face (with room around it), clean it if dark
         x0, y0 = int(max(0, x - pad)), int(max(0, y - pad))
         crop = frame[y0:int(min(frame.shape[0], y + h + pad)), x0:int(min(frame.shape[1], x + w + pad))]
-        if self.last_dark:
+        if dark:
             crop = self.denoise(crop)
         pts = marks.reshape(5, 2) - np.array([x0, y0], np.float32)
         M, _ = cv2.estimateAffinePartial2D(pts, self.REF, method=cv2.LMEDS)
@@ -240,7 +241,8 @@ class NightFaces:
 
     def faces(self, frame):
         """Like FaceID.faces: [(box, fingerprint, None)]."""
-        return [([int(v) for v in box], self.print_of(frame, box, marks), None) for box, marks, _ in self.find(frame)]
+        found, dark = self.find(frame)
+        return [([int(v) for v in box], self.print_of(frame, box, marks, dark), None) for box, marks, _ in found]
 
 
 def body_print(net, frame, box):
@@ -325,9 +327,10 @@ class FaceID:
         self._frame, self._frame_t, self._frame_n = None, 0.0, 0
         self._frame_lock = threading.Lock()
         self.camera_on = bool(cfg.get("camera_always_on", True))
-        self.dark = False                                    # the camera's own "it's dark in here" (checked every 15 photos)
+        self.dark, self._dark_t = False, 0.0                 # the camera's own "it's dark in here" (checked twice a second)
         self._live = {"jpg": None, "t": 0, "things": {}, "faces": []}
         self._viewer_t = 0.0                                 # when someone last looked at the live view
+        self._live_seen = []                                 # who the live view named lately, and where
         threading.Thread(target=self._load_engines, daemon=True).start()
         threading.Thread(target=self._camera_loop, daemon=True).start()
         threading.Thread(target=self._live_loop, daemon=True).start()
@@ -520,7 +523,8 @@ class FaceID:
             fails = 0
             with self._frame_lock:
                 self._frame, self._frame_t, self._frame_n = frame, time.time(), self._frame_n + 1
-            if self._frame_n % 15 == 0:                      # is the room dark? (the floodlight comes on for checks if so)
+            if time.time() - self._dark_t > 0.5:              # is the room dark? (the floodlight comes on for checks if so)
+                self._dark_t = time.time()
                 self.dark = float(cv2.cvtColor(frame[::8, ::8], cv2.COLOR_BGR2GRAY).mean()) < float(self.cfg.get("night_below", 90))
 
     def latest(self):
@@ -771,6 +775,19 @@ class FaceID:
             name, score = self.best_match(fp, engine)
             known = name is not None and score >= ENGINES[engine]["match"]
             faces.append({"box": box, "name": name if known else None, "score": round(score, 2)})
+        # When the lights switch, the webcam takes a moment to catch up, and one picture can be too dark or washed out
+        # to be sure. So that the live view doesn't flash "unknown face" for that one picture, a face in the same spot
+        # as someone it named in the last 3 seconds keeps the name, marked "(1 s ago)". (Only on the live view:
+        # the alarm's checks never do this.)
+        now = time.time()
+        recent = [r for r in self._live_seen if now - r["t"] < 3]
+        for f in faces:
+            x, y, fw, fh = f["box"]
+            near = [r for r in recent if abs(r["x"] - (x + fw / 2)) < fw * 0.6 and abs(r["y"] - (y + fh / 2)) < fh * 0.6]
+            if not f["name"] and near:
+                f["name"], f["ago"] = near[-1]["name"], now - near[-1]["t"]
+        self._live_seen = recent + [{"x": f["box"][0] + f["box"][2] / 2, "y": f["box"][1] + f["box"][3] / 2,
+                                     "name": f["name"], "t": now} for f in faces if f["name"] and "ago" not in f]
         count = {}
         def draw(box, text, color, thick=2):
             x, y, bw, bh = [int(v * k) for v in box]
@@ -789,7 +806,8 @@ class FaceID:
             else:
                 draw(box, "%s %d%%" % (label, sc * 100), (238, 211, 34))
         for f in faces:
-            draw(f["box"], (f["name"] or "unknown face") + " %d%%" % (f["score"] * 100), (94, 197, 34) if f["name"] else (113, 113, 248), 3)
+            text = ("%s (%.0f s ago)" % (f["name"], max(1, f["ago"]))) if "ago" in f else (f["name"] or "unknown face") + " %d%%" % (f["score"] * 100)
+            draw(f["box"], text, (94, 197, 34) if f["name"] else (113, 113, 248), 3)
         ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 72])
         return {"jpg": jpg.tobytes() if ok else None, "t": time.time(), "things": count,
                 "faces": [f["name"] or "unknown face" for f in faces], "dark": bool(self._night and self._night.last_dark)}

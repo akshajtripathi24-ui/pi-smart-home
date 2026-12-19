@@ -46,6 +46,26 @@ Speed: on a 4-core PC, ArcFace takes about 0.4 s per picture (0.6 s when it's da
 
 Honest notes: these are famous people's photos made dark on a computer, not your room at night. Real dark rooms also have moving shadows and colored light, so test it at home. AdaFace (a model made for low-quality photos) might be even better, but using it means running code downloaded with the model, so we didn't.
 
+### Lights switching off and on
+When the lights change, a webcam takes a moment (about half a second) to turn its brightness up or down. So right after the lights go **off**, its pictures are much too dark, and right after they come **on**, they're washed out. We tested that too: the same LFW people, with the lights switching between on and off **every second**, and a pretend webcam that catches up the way a real one does.
+
+| Lights | Checks that recognized the person | Strangers let in |
+|---|---|---|
+| On all the time | 99.2% | 0 of 40 |
+| Switching every second (off = dark room) | **99.2%** | 0 of 40 |
+| Switching every second (off = nearly black) | **99.2%** | 0 of 40 |
+| Dark (3%) all the time | 95.8% | 0 of 40 |
+
+Switching lights didn't change the result, for two reasons:
+- **A check looks about 8 times** over 6 seconds, and only needs one good picture. One washed-out or black picture doesn't decide anything: a stranger's face has to fail the line in every picture, and a safe face only has to pass in one.
+- **ArcFace copes with bad pictures**: it still recognized 94% of the washed-out ones and 84% of the too-dark ones.
+
+And in real life, once the lights go off during a check, the camera notices within half a second and the **floodlight comes on and stays on** until the check is done.
+
+I also tried evening out each picture's brightness (darkening washed-out ones, brightening dark ones), but it made no difference in this test, so it's not in the code.
+
+**The live view** shows every picture, so one unsure picture could flash "unknown face" for a moment. Now a face in the same spot as someone it named in the last 3 seconds keeps the name, marked "(1 s ago)". That's only on the live view: the alarm's checks never do it.
+
 ### After updating: add your faces again
 Face prints from one engine don't work with another, so after the update the **Faces** tab says who to add again. Type the same name and look at the camera for 6 seconds (their outfits and learned checks are kept). **Until everyone is added again, checks keep using the old engine**, so nobody who was a safe face yesterday sets the alarm off today.
 
