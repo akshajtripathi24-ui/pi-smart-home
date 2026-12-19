@@ -14,8 +14,8 @@ cd ~/smarthome && bash setup.sh
 It takes about 15–20 minutes, mostly downloading DeepFace and TensorFlow. It:
 - installs the Raspberry Pi OS packages;
 - lets the program talk to the Arduino over USB;
-- puts DeepFace in its own Python environment (`venv`);
-- downloads OpenCV's face models.
+- puts DeepFace and ONNX Runtime in their own Python environment (`venv`);
+- downloads OpenCV's face models, and ArcFace's (InsightFace's `buffalo_l` pack: 288 MB to download, 190 MB kept).
 
 ## 2. Put the helper program on the Arduino
 Plug the Arduino Uno into one of the Pi's USB ports, then:
@@ -116,5 +116,6 @@ If the update changed the Arduino program (I'll tell you), run `bash upload-ardu
 | DHT22 "not answering" | Its data pin goes to the Arduino's **D2** |
 | Light always 0% or 100% | Check the LDR and its 10 kΩ resistor on **A0** |
 | Servos jitter, or the Pi restarts when they move | Give them their own 5 V and join the GNDs |
-| DeepFace "missing" | Run `bash setup.sh` again. The face check falls back to OpenCV meanwhile. |
+| ArcFace or DeepFace "missing" | Run `bash setup.sh` again. The face check uses the next engine that works meanwhile. |
+| "Add … again" on the Faces tab | After the ArcFace update: add each safe face again (same name). Until then, checks use the old engine. |
 | Camera "not found" | Plug the webcam in, then restart |

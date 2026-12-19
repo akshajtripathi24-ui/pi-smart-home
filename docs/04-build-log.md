@@ -242,3 +242,18 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 **Problem (found on a PC):** I first used NanoDet, the model that already finds people for body recognition. On OpenCV's sample street video it missed people who were small or far away, and called a bag a "bird".
 **Fix:** the live view uses **YOLOX-S** (from OpenCV's model zoo) instead. On the same picture it found all 5 people and no bird. It's slower (90 ms instead of 22 ms per picture on the PC), but the live view only needs about 2 pictures a second. setup.sh downloads it (36 MB). Body recognition still uses NanoDet, which is fast enough and was tested in #30.
 **Bug while building it:** the new website code reused a variable name (`lv`) that was already used in the same function. That one mistake stopped the **whole** page's script, so even the tabs stopped working. Found by the Playwright test before it reached the Pi, and fixed by giving the new names a `cam` start.
+
+### 36. Much worse in the dark (DeepFace), so it now uses ArcFace with a night mode
+**Problem (found on the Pi):** in the dark, it was much less accurate than in the light. I thought DeepFace would be good in both.
+**What I found:** I tested every engine the same way: 260 people's photos from LFW (a public set of face photos), made dark the way a webcam does (less light, so more grain; the camera turns its brightness up; then JPEG). 200 people were "safe faces" (3 normal photos each) and 60 were strangers.
+- **DeepFace's Facenet512 was the weakest**, even in the light: 73% recognized in normal light, 58% in dim light (10%), 7% in the dark (3%).
+- In the dark, the hardest part is **finding** the face, not recognizing it: YuNet missed a third of the faces at 3% light.
+- My first try, brightening dark photos (gamma and CLAHE), made it **worse**: it brightens the grain too, and YuNet missed even more faces.
+**Fix:** a new main engine, **ArcFace with night mode**:
+- If the camera's picture is dark, it first smooths away the grain (OpenCV's non-local means denoising).
+- **SCRFD-10G** finds the faces, and **ArcFace R50** (trained on 600,000 people) recognizes them. Both are from InsightFace's buffalo_l pack, run with ONNX Runtime. setup.sh downloads them.
+- The floodlight now comes on for **any** check in the dark (also adding a face), and "dark" is the LDR **or** the camera's own picture. It stays on until the check ends, even though the camera then sees a bright room.
+- ArcFace has no official safe-face line, so I measured one: **0.35**. In about 240,000 stranger comparisons, no stranger got through (the closest was 0.33). At its 0.70 line, Facenet512 let 57 through.
+- Old face prints don't work with a new engine, so the Faces tab says who to **add again**. Until everyone is, checks keep using the old engine, so nobody gets an alarm by surprise.
+**Tested on a PC:** the Pi's own code on the dark LFW photos: 99.5% recognized in normal light, 99.3% in dim light, **93.7% in the dark** (was 7%), 25% in very dark (1%) light (was 0%), and no strangers let in. Nearly black (0.4%) is still 0% for every model: that's what the floodlight is for. With a pretend webcam, 23 of 23 checks pass (the old engine is used until a face is added again, a safe face at 3% light, a stranger stays unknown, the live view, and the floodlight). The earlier 48 checks still pass. It's slower than SFace: about 0.4 s per picture on my PC (0.6 s when it's dark); the Pi 5 will be slower, and 🆚 Compare shows how much.
+**Not tried:** AdaFace, a model made for low-quality photos, might be even better, but using it means running code downloaded with the model, so I didn't. These were famous people's photos made dark on a computer, not my room at night: the real test is at home.

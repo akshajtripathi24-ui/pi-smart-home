@@ -1,6 +1,7 @@
 # On a Raspberry Pi, run setup.sh: it installs all of this.
-# From Raspberry Pi OS (apt): python3-gpiozero python3-lgpio python3-cryptography espeak-ng libgl1
+# From Raspberry Pi OS (apt): python3-gpiozero python3-lgpio python3-cryptography espeak-ng libgl1 unzip
 # From pip (in the venv):
 deepface
 tf-keras
+onnxruntime
 # The Arduino helper needs no libraries: upload-arduino.sh puts it on the Uno.

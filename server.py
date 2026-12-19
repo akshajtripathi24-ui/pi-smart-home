@@ -132,7 +132,8 @@ class Handler(BaseHTTPRequestHandler):
             st = self.home.status()
             st["faces"] = {"people": self.faces.list_people(), "status": self.faces.status, "engine": self.faces.engine,
                            "busy": self.faces.busy, "sees": getattr(self.faces, "sees", None), "jobs": self.jobs,
-                           "camera_on": getattr(self.faces, "camera_on", False)}
+                           "camera_on": getattr(self.faces, "camera_on", False), "using": self.faces.pick_engine(),
+                           "missing": self.faces.missing("arcface"), "dark": bool(getattr(self.faces, "dark", False))}
             lv = self.faces._live if hasattr(self.faces, "_live") else self.faces.live()
             st["faces"]["live"] = {k: v for k, v in lv.items() if k != "jpg"}
             lu = getattr(self.faces, "last_unknown", None)

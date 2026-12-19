@@ -4,8 +4,10 @@ When the PIR sees motion while the alarm is armed, the camera (the Logitech webc
 seconds. Each face is turned into a "face fingerprint": a list of numbers (an embedding) that's close to the numbers
 for the same person, and far from anyone else's. If it's close enough to a safe face, there's no alarm (the house stays armed).
 
-Two engines, so you can compare them:
-  deepface: DeepFace with the Facenet512 model and the YuNet face finder (the main one)
+Three engines, so you can compare them:
+  arcface:  InsightFace's SCRFD (finds faces) + ArcFace R50 (recognizes them), with a night mode that cleans up dark
+            photos first (the main one: it was by far the best in our dark-room test, see NightFaces below)
+  deepface: DeepFace with the Facenet512 model and the YuNet face finder (the main one until December 2026)
   opencv:   OpenCV's own YuNet (finds faces) + SFace (recognizes them): lighter and faster (the backup)
 
 Body recognition (for when your back is to the camera): each time it recognizes a safe face, it also saves a "body
@@ -36,8 +38,14 @@ except ImportError:
 # "How sure" each engine must be (cosine similarity: 1 = identical, 0 = unrelated). These are the values the
 # engines' makers recommend: DeepFace says Facenet512 faces match below a cosine *distance* of 0.30 (so a similarity
 # above 0.70), and OpenCV says SFace faces match above a similarity of 0.363.
-ENGINES = {"deepface": {"label": "DeepFace (Facenet512 + YuNet)", "match": 0.70},
+# ArcFace has no official line, so we measured one: in our dark-room test (LFW faces made dark, 200 safe people and
+# 60 strangers), the closest a stranger ever got was 0.33, in about 240,000 comparisons, so the line is 0.35. (At its
+# 0.70, Facenet512 let 57 of those 240,000 through.)
+ENGINES = {"arcface": {"label": "ArcFace (SCRFD + ArcFace R50), night mode", "match": 0.35},
+           "deepface": {"label": "DeepFace (Facenet512 + YuNet)", "match": 0.70},
            "opencv": {"label": "OpenCV (YuNet + SFace)", "match": 0.363}}
+ARC_DET = "det_10g.onnx"                              # SCRFD-10G face finder   } from InsightFace's buffalo_l pack
+ARC_REC = "w600k_r50.onnx"                            # ArcFace ResNet-50       }
 YUNET = "face_detection_yunet_2023mar.onnx"
 SFACE = "face_recognition_sface_2021dec.onnx"
 NANODET = "object_detection_nanodet_2022nov.onnx"     # finds people (and 79 other kinds of things): fast, for checks
@@ -149,6 +157,92 @@ class YoloX:
         return [([int(v) for v in boxes[i]], int(kind[keep][i]), float(best[keep][i])) for i in np.array(idx).flatten()]
 
 
+class NightFaces:
+    """The ArcFace engine, made for the dark. Three steps:
+      1. If the photo is dark, smooth away the grain first (OpenCV's non-local means). A webcam in the dark turns its
+         brightness right up, and that turns up the grain too, so face finders stop seeing faces.
+      2. Find faces with SCRFD (InsightFace's 10G model): it found 99% of faces in our dim-room test, where YuNet found 69%.
+      3. Line each face up (eyes, nose, mouth in the same places) and turn it into 512 numbers with ArcFace (InsightFace's
+         ResNet-50, trained on 600,000 people): it recognized 98% of the dark faces YuNet could find, where SFace got 61%.
+    Both models are ONNX files from InsightFace's buffalo_l pack (setup.sh downloads them), run with ONNX Runtime."""
+    REF = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655],
+                    [70.7299, 92.2041]], np.float32) if np else None     # where ArcFace wants the eyes, nose and mouth
+
+    def __init__(self, models, cfg):
+        import onnxruntime as ort
+        o = ort.SessionOptions()
+        o.intra_op_num_threads = int(cfg.get("onnx_threads", 3))
+        o.log_severity_level = 3
+        self.det = ort.InferenceSession(os.path.join(models, ARC_DET), o, providers=["CPUExecutionProvider"])
+        self.rec = ort.InferenceSession(os.path.join(models, ARC_REC), o, providers=["CPUExecutionProvider"])
+        self.det_in, self.rec_in = self.det.get_inputs()[0].name, self.rec.get_inputs()[0].name
+        self.dark_below = float(cfg.get("night_below", 90))           # average brightness (0-255) that counts as dark
+        self.sure = float(cfg.get("face_sure", 0.5))
+        self._centers = {}
+        self.last_dark = False
+
+    @staticmethod
+    def denoise(img):
+        import cv2
+        return cv2.fastNlMeansDenoisingColored(img, None, 7, 7, 5, 15)
+
+    def find(self, frame):
+        """Every face: [(x, y, w, h, 5 landmarks, how sure)], in the full photo's pixels. Looks at a 640-wide copy."""
+        import cv2
+        h, w = frame.shape[:2]
+        k = min(1.0, 640.0 / max(h, w))
+        small = cv2.resize(frame, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else frame
+        self.last_dark = float(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY).mean()) < self.dark_below
+        if self.last_dark:
+            small = self.denoise(small)
+        size = 640
+        canvas = np.zeros((size, size, 3), np.uint8)
+        canvas[:small.shape[0], :small.shape[1]] = small[:size, :size]
+        blob = cv2.dnn.blobFromImage(canvas, 1 / 128.0, (size, size), (127.5, 127.5, 127.5), swapRB=True)
+        outs = self.det.run(None, {self.det_in: blob})
+        boxes, scores, marks = [], [], []
+        for i, st in enumerate((8, 16, 32)):                 # 3 grids; each spot has 2 anchors
+            n = size // st
+            if n not in self._centers:
+                c = np.stack(np.mgrid[:n, :n][::-1], axis=-1).astype(np.float32).reshape(-1, 2) * st
+                self._centers[n] = np.repeat(c, 2, axis=0)
+            c = self._centers[n]
+            s = outs[i].reshape(-1)
+            keep = np.where(s >= self.sure)[0]
+            if not len(keep):
+                continue
+            b, m = outs[i + 3].reshape(-1, 4)[keep] * st, outs[i + 6].reshape(-1, 10)[keep] * st
+            cc = c[keep]
+            boxes += [[x0, y0, x1 - x0, y1 - y0] for x0, y0, x1, y1 in
+                      zip(cc[:, 0] - b[:, 0], cc[:, 1] - b[:, 1], cc[:, 0] + b[:, 2], cc[:, 1] + b[:, 3])]
+            marks += [np.tile(p, 5) + mm for p, mm in zip(cc, m)]
+            scores += s[keep].tolist()
+        if not boxes:
+            return []
+        idx = np.array(cv2.dnn.NMSBoxes([[float(v) for v in bx] for bx in boxes], scores, self.sure, 0.4)).reshape(-1)
+        return [(np.array(boxes[i], np.float32) / k, marks[i].astype(np.float32) / k, scores[i]) for i in idx]
+
+    def print_of(self, frame, box, marks):
+        """The 512-number face print of one face."""
+        import cv2
+        x, y, w, h = box
+        pad = 0.4 * max(w, h)                                # cut out the face (with room around it), clean it if dark
+        x0, y0 = int(max(0, x - pad)), int(max(0, y - pad))
+        crop = frame[y0:int(min(frame.shape[0], y + h + pad)), x0:int(min(frame.shape[1], x + w + pad))]
+        if self.last_dark:
+            crop = self.denoise(crop)
+        pts = marks.reshape(5, 2) - np.array([x0, y0], np.float32)
+        M, _ = cv2.estimateAffinePartial2D(pts, self.REF, method=cv2.LMEDS)
+        face = cv2.warpAffine(crop, M, (112, 112), borderValue=0)
+        blob = cv2.dnn.blobFromImage(face, 1 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
+        f = self.rec.run(None, {self.rec_in: blob})[0][0]
+        return (f / (np.linalg.norm(f) + 1e-9)).tolist()
+
+    def faces(self, frame):
+        """Like FaceID.faces: [(box, fingerprint, None)]."""
+        return [([int(v) for v in box], self.print_of(frame, box, marks), None) for box, marks, _ in self.find(frame)]
+
+
 def body_print(net, frame, box):
     """A body fingerprint: the person's part of the photo, 128x256, turned into 768 numbers (scaled to length 1)."""
     import cv2
@@ -219,11 +313,11 @@ class FaceID:
         self.snap_dir = os.path.join(data_dir, "snapshots")
         os.makedirs(self.snap_dir, exist_ok=True)
         self.people = self._load()
-        self.engine = cfg.get("face_engine", "deepface")
-        self.status = {"deepface": "loading", "opencv": "loading", "camera": "not used yet",
+        self.engine = cfg.get("face_engine", "arcface")
+        self.status = {"arcface": "loading", "deepface": "loading", "opencv": "loading", "camera": "not used yet",
                        "encrypted": bool(self.locker.key)}
         self.busy = False
-        self._yunet = self._sface = self._deepface = None
+        self._yunet = self._sface = self._deepface = self._night = None
         self._people_net = self._reid = None
         self.status["body"] = "loading" if cfg.get("body_recognition", True) else "off (body_recognition is false)"
         self.last_unknown = None                             # the best face in the last check, if it wasn't a safe face
@@ -231,6 +325,7 @@ class FaceID:
         self._frame, self._frame_t, self._frame_n = None, 0.0, 0
         self._frame_lock = threading.Lock()
         self.camera_on = bool(cfg.get("camera_always_on", True))
+        self.dark = False                                    # the camera's own "it's dark in here" (checked every 15 photos)
         self._live = {"jpg": None, "t": 0, "things": {}, "faces": []}
         self._viewer_t = 0.0                                 # when someone last looked at the live view
         threading.Thread(target=self._load_engines, daemon=True).start()
@@ -256,7 +351,7 @@ class FaceID:
         out = []
         for n, p in sorted(self.people.items()):
             outfits = self._outfits(p)
-            out.append({"name": n, "added": p["added"], "engines": [e for e in ENGINES if p.get(e)],
+            out.append({"name": n, "added": p["added"], "engines": [e for e in ENGINES if p.get(e) or p.get(e + "_seen")],
                         "body": len(outfits), "body_at": outfits[0]["last"] if outfits else None,
                         "learned": sum(len(p.get(e + "_seen", [])) for e in ENGINES)})
         return out
@@ -367,6 +462,11 @@ class FaceID:
         except Exception as e:
             self.status["opencv"] = "missing: run setup.sh to download its models (%s)" % str(e)[:60]
         try:
+            self._night = NightFaces(models, self.cfg)
+            self.status["arcface"] = "ok"
+        except Exception as e:
+            self.status["arcface"] = "missing: run setup.sh to get ONNX Runtime and its models (%s)" % str(e)[:60]
+        try:
             from deepface import DeepFace
             DeepFace.build_model(self.cfg.get("deepface_model", "Facenet512"))       # (downloads it the first time)
             self._deepface = DeepFace
@@ -396,6 +496,7 @@ class FaceID:
 
     def _camera_loop(self):
         """Keeps the webcam on and the newest photo ready, all the time (unless the website switched it off)."""
+        import cv2
         cam, fails = None, 0
         while True:
             if not self.camera_on:
@@ -419,6 +520,8 @@ class FaceID:
             fails = 0
             with self._frame_lock:
                 self._frame, self._frame_t, self._frame_n = frame, time.time(), self._frame_n + 1
+            if self._frame_n % 15 == 0:                      # is the room dark? (the floodlight comes on for checks if so)
+                self.dark = float(cv2.cvtColor(frame[::8, ::8], cv2.COLOR_BGR2GRAY).mean()) < float(self.cfg.get("night_below", 90))
 
     def latest(self):
         """The newest photo from the always-on camera, or None if it hasn't got a fresh one."""
@@ -458,6 +561,8 @@ class FaceID:
 
     def faces(self, frame, engine):
         """Every face in a photo: [(box, fingerprint, is_real)]. is_real is None unless anti-spoofing is on."""
+        if engine == "arcface":
+            return self._night.faces(frame)
         if engine == "opencv":
             h, w = frame.shape[:2]
             self._yunet.setInputSize((w, h))
@@ -524,9 +629,22 @@ class FaceID:
         return {e: len(v) for e, v in got.items()}
 
     # ------------------------------------------------------------ is this a safe face?
+    def missing(self, engine):
+        """The people with no face prints for this engine yet (added before it existed): add their face again."""
+        return [n for n, p in self.people.items() if not (p.get(engine) or p.get(engine + "_seen"))]
+
+    def pick_engine(self):
+        """The engine a check uses: the one chosen on the website, if it's ready and knows everyone's face. If not
+        (say ArcFace is new and someone's face hasn't been added again yet), the first engine that does, so nobody who
+        was a safe face yesterday sets the alarm off today."""
+        ready = [e for e in ENGINES if self.ready(e)]
+        if self.engine in ready and not self.missing(self.engine):
+            return self.engine
+        return next((e for e in ready if not self.missing(e)), self.engine if self.engine in ready else (ready or [None])[0])
+
     def identify(self, seconds=8):
         """Looks for up to `seconds`. Stops as soon as it's sure it's a safe face. Returns what it decided."""
-        engine = self.engine if self.ready(self.engine) else next((e for e in ENGINES if self.ready(e)), None)
+        engine = self.pick_engine()
         if not engine:
             return {"result": "no camera check", "why": "no face engine is ready"}
         best = {"result": "no face", "engine": engine}
@@ -640,13 +758,19 @@ class FaceID:
         img = cv2.resize(frame, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else frame.copy()
         k = min(k, 1.0)
         things = nets["things"](frame, float(self.cfg.get("live_sure", 0.45)))
-        nets["yunet"].setInputSize((w, h)); _, found = nets["yunet"].detect(frame)
         faces = []
-        for f in (found if found is not None else []):
-            fp = nets["sface"].feature(nets["sface"].alignCrop(frame, f)).flatten().tolist()
-            name, score = self.best_match(fp, "opencv")
-            known = name is not None and score >= ENGINES["opencv"]["match"]
-            faces.append({"box": [int(v) for v in f[:4]], "name": name if known else None, "score": round(score, 2)})
+        if self.pick_engine() == "arcface":                  # the same engine (and night mode) as the real checks
+            found = [(box, fp) for box, fp, _ in self._night.faces(frame)]
+            engine = "arcface"
+        else:                                                # (DeepFace is too slow for live: YuNet + SFace instead)
+            nets["yunet"].setInputSize((w, h)); _, raw = nets["yunet"].detect(frame)
+            found = [([int(v) for v in f[:4]], nets["sface"].feature(nets["sface"].alignCrop(frame, f)).flatten().tolist())
+                     for f in (raw if raw is not None else [])]
+            engine = "opencv"
+        for box, fp in found:
+            name, score = self.best_match(fp, engine)
+            known = name is not None and score >= ENGINES[engine]["match"]
+            faces.append({"box": box, "name": name if known else None, "score": round(score, 2)})
         count = {}
         def draw(box, text, color, thick=2):
             x, y, bw, bh = [int(v * k) for v in box]
@@ -668,7 +792,7 @@ class FaceID:
             draw(f["box"], (f["name"] or "unknown face") + " %d%%" % (f["score"] * 100), (94, 197, 34) if f["name"] else (113, 113, 248), 3)
         ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 72])
         return {"jpg": jpg.tobytes() if ok else None, "t": time.time(), "things": count,
-                "faces": [f["name"] or "unknown face" for f in faces]}
+                "faces": [f["name"] or "unknown face" for f in faces], "dark": bool(self._night and self._night.last_dark)}
 
     # ------------------------------------------------------------ the experiment: which engine is better?
     def compare(self, seconds=4):
@@ -697,15 +821,22 @@ class TestFaceID:
 
     def __init__(self, data_dir, cfg):
         self.cfg, self.people, self.busy = cfg, {}, False
-        self.engine = cfg.get("face_engine", "deepface")
-        self.status = {"deepface": "pretend", "opencv": "pretend", "camera": "pretend", "encrypted": True, "body": "pretend"}
+        self.engine = cfg.get("face_engine", "arcface")
+        self.status = {"arcface": "pretend", "deepface": "pretend", "opencv": "pretend", "camera": "pretend", "encrypted": True, "body": "pretend"}
         self.sees = "nobody"          # set by the test panel: a name, "back:" + a name (from behind, in clothes it has seen),
                                       # "newclothes:" + a name (from behind, in clothes it hasn't), "stranger", "stranger-back" or "nobody"
         self.face_seen = {}           # name -> when their face was last recognized (that's when it learns their clothes)
         self.last_unknown, self.camera_on, self.learned = None, True, {}
+        self.dark = False             # the test panel can make the room "dark"
 
     def ready(self, engine):
         return True
+
+    def missing(self, engine):
+        return []
+
+    def pick_engine(self):
+        return self.engine
 
     def _body_fresh(self, name):
         t = self.face_seen.get(name)
@@ -758,7 +889,8 @@ class TestFaceID:
 
     def compare(self, seconds=4):
         time.sleep(1)
-        return {"deepface": {"label": ENGINES["deepface"]["label"], "seconds": 0.62, "saw": ["(pretend) %s" % self.sees]},
+        return {"arcface": {"label": ENGINES["arcface"]["label"], "seconds": 0.45, "saw": ["(pretend) %s" % self.sees]},
+                "deepface": {"label": ENGINES["deepface"]["label"], "seconds": 0.62, "saw": ["(pretend) %s" % self.sees]},
                 "opencv": {"label": ENGINES["opencv"]["label"], "seconds": 0.09, "saw": ["(pretend) %s" % self.sees]}}
 
 

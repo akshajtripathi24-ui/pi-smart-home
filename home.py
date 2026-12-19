@@ -27,7 +27,8 @@ DEFAULTS = {
     "near_cm": [120, 50],                                  # the RGB light: yellow closer than 120 cm, red closer than 50
     "dark_below": 25, "auto_night_light": True,            # light level (%) that counts as dark
     "voice": True, "ntfy_server": "https://ntfy.sh", "ntfy_topic": "",
-    "face_engine": "deepface", "camera": 0, "anti_spoofing": False,
+    "face_engine": "arcface", "camera": 0, "anti_spoofing": False,
+    "night_below": 90,                                     # the camera's brightness (0-255) that counts as dark: night mode
     "camera_always_on": True, "camera_size": [1280, 720],   # the webcam stays on: checks start instantly, and the live view
     "live_view": True,                                     # the website's live view: what the camera sees, labelled
     "safe_face_greet_every": 60,                         # say "welcome" to the same safe face at most once in this many s
@@ -471,8 +472,15 @@ class Home:
         if night != L["night"]:
             L["night"] = night
             self.hw.led("night", night)
-        # floodlight (relay + 12 V LED strip): the alarm, motion in the dark (so the camera can see), or by hand
-        flood = st == "alarm" or (st == "checking" and s["dark"]) or L["manual_flood"]
+        # floodlight (relay + 12 V LED strip): the alarm, a face check in the dark (so the camera can see), or by hand.
+        # "Dark" is the LDR or the camera itself, decided when the check starts (once the light is on, the camera
+        # sees a bright room, and that mustn't switch the light back off in the middle of the check).
+        looking = st == "checking" or getattr(self.faces, "busy", False)
+        if not looking:
+            L["dark_check"] = False
+        elif not L["flood"] and not L.get("dark_check"):
+            L["dark_check"] = bool(s["dark"] or getattr(self.faces, "dark", False))
+        flood = st == "alarm" or (looking and L.get("dark_check")) or L["manual_flood"]
         if flood != L["flood"]:
             L["flood"] = flood
             self.hw.relay(flood)

@@ -10,18 +10,44 @@
 5. **Close enough** (above the engine's limit) means **a safe face**: the countdown stops, it says "Welcome home, Akshaj. The alarm stays on.", and the house **stays armed** with the door locked, watching for the next motion. **Every motion is checked**, even right after a safe face: if the camera sees you again, there's no alarm and it keeps going. So that it doesn't keep talking while you walk around, it only says "Motion detected." and "Welcome home" once a minute for the same person (change it with `"safe_face_greet_every"` in `config.json`, in seconds). **Not close enough, or no face**, means the countdown continues: type the code, or the alarm goes off.
    - A safe face seen **during the alarm** stops the siren and goes back to armed too, and your phone gets a second alert saying who it was.
    - To switch the alarm **off**, use your code (joystick or website).
-6. **At night**, the LDR notices it's dark and the floodlight turns on first, so the camera can see.
+6. **In the dark**, the floodlight turns on for the check, so the camera can see. "Dark" is the LDR **or** the camera itself (its picture's average brightness is under 90 out of 255). It also turns on when you add a face or press 🆚 Compare in the dark. And the ArcFace engine has a **night mode** for whatever light there is (below).
 
-## The two engines
-| | DeepFace (the main one) | OpenCV (the backup) |
-|---|---|---|
-| Finds faces with | YuNet | YuNet |
-| Recognizes faces with | **Facenet512** (a fingerprint of 512 numbers) | **SFace** (128 numbers) |
-| Safe-face limit | similarity above **0.70** (DeepFace's recommended cosine distance of 0.30) | similarity above **0.363** (OpenCV's recommendation) |
-| Speed on a Pi 5 | Slower | Faster |
-| Needs | TensorFlow (64-bit OS) | Just OpenCV |
+## The three engines
+| | ArcFace (the main one) | DeepFace (the old main one) | OpenCV (the backup) |
+|---|---|---|---|
+| Finds faces with | **SCRFD-10G** | YuNet | YuNet |
+| Recognizes faces with | **ArcFace R50** (512 numbers) | **Facenet512** (512 numbers) | **SFace** (128 numbers) |
+| Night mode | **Yes**: cleans up dark photos first | No | No |
+| Safe-face limit | similarity above **0.35** (measured, below) | above **0.70** (DeepFace's recommendation) | above **0.363** (OpenCV's recommendation) |
+| Needs | ONNX Runtime + 190 MB of models | TensorFlow (64-bit OS) | Just OpenCV |
 
-If DeepFace isn't ready (still loading, or not installed), it uses OpenCV instead. Pick the engine on the **Faces** tab. **🆚 Compare them** runs both on the same photos: how long each took, and who each thought you were. It's your own experiment.
+ArcFace's two models come from InsightFace's `buffalo_l` pack (`setup.sh` downloads it). If an engine isn't ready, it uses the next one. Pick the engine on the **Faces** tab. **🆚 Compare them** runs them all on the same photos: how long each took, and who each thought you were.
+
+### Why ArcFace: the dark-room test
+DeepFace (Facenet512) was much worse in the dark, so we tested all the engines the same way. We took 260 people's photos from **LFW** (a public set of face photos), used 3 normal photos of 200 of them as their "added faces", and made their other photos dark the way a webcam does: less light, so more grain (shot noise and sensor noise), the camera turning its brightness up as far as it can, then JPEG. The other 60 people were the strangers. Then: was each dark photo recognized as the right person, above the engine's line?
+
+| Light (of a normal room) | Facenet512 (old) | SFace | ArcFace, no night mode | **ArcFace + night mode** |
+|---|---|---|---|---|
+| 100% | 73% | 99.8% | 99.8% | **99.5%** |
+| 10% (dim) | 58% | 96% | 99.5% | **99.3%** |
+| 3% (dark) | 7% | 40% | 65% | **93.7%** |
+| 1% (very dark) | 0% | 0% | 0% | **25%** |
+| 0.4% (nearly black) | 0% | 0% | 0% | 0% |
+
+(The last column is the Pi's own `vision.py` code. The others are at a line that lets 1 in 10,000 strangers through. ArcFace's real line is 0.35: in about 240,000 stranger comparisons, **no stranger got through**; the closest got 0.33. At its 0.70 line, Facenet512 let 57 of them through.)
+
+What made the difference:
+- **Finding the face is the hard part in the dark**, not recognizing it. At 3% light, YuNet didn't find a third of the faces. **Night mode** first smooths away the grain (OpenCV's *non-local means* denoising), and **SCRFD** is a stronger face finder: together they found 99.3%.
+- Just brightening a dark photo (we tried it first) made it **worse**: it brightens the grain too.
+- **ArcFace** (trained on 600,000 people) recognized 98% of the dark faces that YuNet could find. SFace recognized 61% of the same faces.
+- At 0.4% light there's nothing left to see, for any model. That's what the **floodlight** is for.
+
+Speed: on a 4-core PC, ArcFace takes about 0.4 s per picture (0.6 s when it's dark, because of the cleaning). The Pi 5 is slower: press **🆚 Compare** to see its real time. A check looks for up to 10 seconds, so that's still several pictures.
+
+Honest notes: these are famous people's photos made dark on a computer, not your room at night. Real dark rooms also have moving shadows and colored light, so test it at home. AdaFace (a model made for low-quality photos) might be even better, but using it means running code downloaded with the model, so we didn't.
+
+### After updating: add your faces again
+Face prints from one engine don't work with another, so after the update the **Faces** tab says who to add again. Type the same name and look at the camera for 6 seconds (their outfits and learned checks are kept). **Until everyone is added again, checks keep using the old engine**, so nobody who was a safe face yesterday sets the alarm off today.
 
 ## Body recognition: when your back is to the camera
 A face only works when you face the camera. So the house also learns what the **rest of you** looks like:
@@ -98,7 +124,8 @@ In `config.json`:
   - DeepFace can also try to spot photos and screens (**anti-spoofing**). Install PyTorch (`venv/bin/pip install torch`) and add `"anti_spoofing": true` to `config.json`.
 - **A body is weaker proof than a face.** Someone wearing clothes very like yours, from behind, could be taken for you. That's why it needs 2 matching photos, keeps only 10 outfits for 30 days, and never overrules an unknown face. If that worries you, switch it off with `"body_recognition": false`.
 - **Body recognition needs most of the body in view**, standing or walking. Sitting down, very close to the camera, or in the dark, it may not find a body at all.
-- **It needs light**, and works best facing the camera. Glasses, hats and masks make it harder.
+- **It still needs some light.** Night mode helps a lot in a dim room, but in a nearly black room no camera model can see a face: that's what the floodlight is for. A normal webcam can't see in the dark; an infrared ("NoIR") camera with infrared lights could. It works best facing the camera. Glasses, hats and masks make it harder.
+- **Anti-spoofing only works with the DeepFace engine.**
 - **Twins and close relatives** can look alike to it too.
 - **The live view's labels are guesses.** YOLOX is good, but it can miss small or half-hidden things, or call something by the wrong name. Only faces (and bodies) decide the alarm, never the object labels.
 - **The website won't guess race or gender**, even though DeepFace can try. Those guesses are often wrong, and it isn't okay to label people that way.
