@@ -81,6 +81,14 @@ It grew out of three of my earlier projects, starting with my very first one, th
 
 *Links: the official page for Raspberry Pi, Arduino and Adafruit parts. The small modules are made by lots of brands, so those links are a store search: any brand with the same part number works.*
 
+### 🧰 Or buy it as a kit
+- [CanaKit Raspberry Pi 5 Starter Kit PRO, Turbine Black (128GB) ↗](https://www.amazon.com/dp/B0CRSNCJ6Y): a Raspberry Pi 5 (8 GB), a 128GB microSD card with Raspberry Pi OS, a case with a fan and a heatsink (they do the Active Cooler's job), a 45 W power supply and two micro-HDMI cables. 8 GB is plenty; mine has 16 GB.
+- [ELEGOO UNO R3 Most Complete Starter Kit ↗](https://www.amazon.com/dp/B01CZTLHGE): an Uno-compatible board, breadboards, jumper wires, LEDs, resistors, buttons, an ultrasonic sensor, a servo, a PIR sensor, a joystick, a keypad, buzzers, a relay, photoresistors and a breadboard power module, and more.
+
+**Still to get on top of the kits:** a 16×2 LCD *with an I2C backpack* (the kit's LCD doesn't have one); a DHT22 (the kit has the less accurate DHT11); an MQ-135; a second SG90 servo; a relay with a *12 V* coil (the kit's is 5 V); the RGBW LED strip and an 8 × AA battery holder; a USB webcam; the T-Cobbler Plus; a common-anode RGB LED (the kit's may be common cathode: check before wiring).
+
+*Kits change what's inside from time to time, so check the listing before you buy.*
+
 **Nothing to buy.** The Arduino does the jobs that would otherwise need new parts: it measures the analog sensors (instead of an ADS1115) and runs the LCD at 5 V (instead of a level converter). The 8 Ω speaker waits, since it needs an amplifier. The buzzer does the siren, and the voice can come out of your monitor's speakers.
 
 ## Pins
