@@ -55,24 +55,31 @@ It grew out of three of my earlier projects, starting with my very first one, th
 ![Ten real LCD screens: home, weather, air, trash can, the secret code, arming, motion, the alarm, a safe face and the Robo Dodge game](docs/images/lcd-screens.svg)
 
 ## The parts
-| Part | Used for |
-|---|---|
-| Raspberry Pi 5 + **T-Cobbler** (GPIO breakout) + breadboard | The brain. The on/off parts plug into the T-Cobbler. |
-| **Arduino Uno** + its USB cable + a small breadboard | The Pi's helper: reads the LDR, MQ-135, joystick and DHT22, and runs the LCD |
-| HC-SR04 ultrasonic sensor | Trash can (disarmed) / "how close" radar (armed) |
-| HC-SR501 PIR motion sensor | Security |
-| 2 × SG90 servos | Trash can lid, door lock |
-| 16×2 LCD with I2C backpack | Messages |
-| DHT22 | Temperature, humidity |
-| MQ-135 | Air quality |
-| LDR (light sensor) | Day or night |
-| Joystick module | Menu, secret code, game |
-| Buzzer (passive) | Siren, beeps |
-| Red, green and white LEDs + 1 RGB LED | Status, night light, RGB light |
-| 1-channel relay, **12 V coil** (SRD-12VDC-SL-C) | Switches the floodlight |
-| 12 V RGBW LED strip (**+ R G B W**) + 12 V battery pack | Floodlight |
-| Logitech USB webcam | Face recognition |
-| HW-131 power module + a USB phone charger | Separate 5 V for the servos and the Arduino's parts |
+| Part | Used for | Where to get it |
+|---|---|---|
+| Raspberry Pi 5 + **T-Cobbler** (GPIO breakout) + breadboard | The brain. The on/off parts plug into the T-Cobbler. | [Raspberry Pi 5 ↗](https://www.raspberrypi.com/products/raspberry-pi-5/) · [T-Cobbler Plus ↗](https://www.adafruit.com/product/2028) · [Breadboard ↗](https://www.amazon.com/s?k=830+point+solderless+breadboard) |
+| **128GB microSD card** | Raspberry Pi OS (64-bit), the code and the encrypted face data | [Raspberry Pi SD cards ↗](https://www.raspberrypi.com/products/sd-cards/) |
+| **Active Cooler** | The official fan and heatsink for the Pi 5: face recognition works it hard | [Active Cooler ↗](https://www.raspberrypi.com/products/active-cooler/) |
+| Case with a fan | Protects the Pi and helps keep it cool | [Official Pi 5 case ↗](https://www.raspberrypi.com/products/raspberry-pi-5-case/) |
+| USB-C power supply | Mine gives 3 A. The official 27 W one gives the 5 A a Pi 5 likes best | [27 W power supply ↗](https://www.raspberrypi.com/products/27w-power-supply/) |
+| Micro-HDMI cable | To plug the Pi 5 into a screen | [Micro-HDMI cable ↗](https://www.raspberrypi.com/products/micro-hdmi-to-standard-hdmi-a-cable/) |
+| **Arduino Uno** + its USB cable + a small breadboard | The Pi's helper: reads the LDR, MQ-135, joystick and DHT22, and runs the LCD | [Arduino Uno Rev3 ↗](https://store-usa.arduino.cc/products/arduino-uno-rev3) · [Breadboard ↗](https://www.amazon.com/s?k=830+point+solderless+breadboard) |
+| HC-SR04 ultrasonic sensor | Trash can (disarmed) / "how close" radar (armed) | [HC-SR04 ↗](https://www.amazon.com/s?k=HC-SR04+ultrasonic+sensor) · [Resistor kit ↗](https://www.amazon.com/s?k=resistor+assortment+kit) |
+| HC-SR501 PIR motion sensor | Security | [HC-SR501 ↗](https://www.amazon.com/s?k=HC-SR501+PIR+motion+sensor) |
+| 2 × SG90 servos | Trash can lid, door lock | [SG90 servo ↗](https://www.amazon.com/s?k=SG90+micro+servo) |
+| 16×2 LCD with I2C backpack | Messages | [16×2 I2C LCD ↗](https://www.amazon.com/s?k=16x2+I2C+LCD+module) |
+| DHT22 | Temperature, humidity | [DHT22 ↗](https://www.amazon.com/s?k=DHT22+temperature+humidity+sensor) |
+| MQ-135 | Air quality | [MQ-135 ↗](https://www.amazon.com/s?k=MQ-135+air+quality+sensor+module) |
+| LDR (light sensor) | Day or night | [LDR ↗](https://www.amazon.com/s?k=photoresistor+LDR+5mm) · [Resistor kit ↗](https://www.amazon.com/s?k=resistor+assortment+kit) |
+| Joystick module | Menu, secret code, game | [Joystick module ↗](https://www.amazon.com/s?k=KY-023+joystick+module) |
+| Buzzer (passive) | Siren, beeps | [Passive buzzer ↗](https://www.amazon.com/s?k=passive+buzzer+module) |
+| Red, green and white LEDs + 1 RGB LED | Status, night light, RGB light | [LED kit ↗](https://www.amazon.com/s?k=5mm+LED+assortment+kit) · [RGB LED (common anode) ↗](https://www.amazon.com/s?k=common+anode+RGB+LED+5mm) · [Resistor kit ↗](https://www.amazon.com/s?k=resistor+assortment+kit) |
+| 1-channel relay, **12 V coil** (SRD-12VDC-SL-C) | Switches the floodlight | [12 V relay ↗](https://www.amazon.com/s?k=SRD-12VDC-SL-C+relay+module) |
+| 12 V RGBW LED strip (**+ R G B W**) + 12 V battery pack | Floodlight | [RGBW LED strip ↗](https://www.amazon.com/s?k=12V+RGBW+LED+strip) · [8 × AA holder ↗](https://www.amazon.com/s?k=8+AA+battery+holder+with+switch) |
+| Logitech USB webcam | Face recognition | [Logitech webcam ↗](https://www.amazon.com/s?k=Logitech+USB+webcam) |
+| HW-131 power module + a USB phone charger | Separate 5 V for the servos and the Arduino's parts | [HW-131 ↗](https://www.amazon.com/s?k=HW-131+breadboard+power+supply+module) |
+
+*Links: the official page for Raspberry Pi, Arduino and Adafruit parts. The small modules are made by lots of brands, so those links are a store search: any brand with the same part number works.*
 
 **Nothing to buy.** The Arduino does the jobs that would otherwise need new parts: it measures the analog sensors (instead of an ADS1115) and runs the LCD at 5 V (instead of a level converter). The 8 Ω speaker waits, since it needs an amplifier. The buzzer does the siren, and the voice can come out of your monitor's speakers.
 
