@@ -61,7 +61,7 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | **128GB microSD card** | Raspberry Pi OS (64-bit), the code and the encrypted face data | [Raspberry Pi SD cards ↗](https://www.raspberrypi.com/products/sd-cards/) |
 | **Active Cooler** | The official fan and heatsink for the Pi 5: face recognition works it hard | [Active Cooler ↗](https://www.raspberrypi.com/products/active-cooler/) |
 | Case with a fan | Protects the Pi and helps keep it cool | [Official Pi 5 case ↗](https://www.raspberrypi.com/products/raspberry-pi-5-case/) |
-| USB-C power supply | Mine gives 3 A. The official 27 W one gives the 5 A a Pi 5 likes best | [27 W power supply ↗](https://www.raspberrypi.com/products/27w-power-supply/) |
+| **Official 15 W power supply** | Mine is the official 15 W (3 A) one, and it works. The official 27 W one gives the 5 A a Pi 5 likes best. | [15 W power supply ↗](https://www.raspberrypi.com/products/type-c-power-supply/) · [27 W power supply ↗](https://www.raspberrypi.com/products/27w-power-supply/) |
 | Micro-HDMI cable | To plug the Pi 5 into a screen | [Micro-HDMI cable ↗](https://www.raspberrypi.com/products/micro-hdmi-to-standard-hdmi-a-cable/) |
 | **Arduino Uno** + its USB cable + a small breadboard | The Pi's helper: reads the LDR, MQ-135, joystick and DHT22, and runs the LCD | [Arduino Uno Rev3 ↗](https://store-usa.arduino.cc/products/arduino-uno-rev3) · [Breadboard ↗](https://www.amazon.com/s?k=830+point+solderless+breadboard) |
 | HC-SR04 ultrasonic sensor | Trash can (disarmed) / "how close" radar (armed) | [HC-SR04 ↗](https://www.amazon.com/s?k=HC-SR04+ultrasonic+sensor) · [Resistor kit ↗](https://www.amazon.com/s?k=resistor+assortment+kit) |
@@ -75,7 +75,7 @@ It grew out of three of my earlier projects, starting with my very first one, th
 | Buzzer (passive) | Siren, beeps | [Passive buzzer ↗](https://www.amazon.com/s?k=passive+buzzer+module) |
 | Red, green and white LEDs + 1 RGB LED | Status, night light, RGB light | [LED kit ↗](https://www.amazon.com/s?k=5mm+LED+assortment+kit) · [RGB LED (common anode) ↗](https://www.amazon.com/s?k=common+anode+RGB+LED+5mm) · [Resistor kit ↗](https://www.amazon.com/s?k=resistor+assortment+kit) |
 | 1-channel relay, **12 V coil** (SRD-12VDC-SL-C) | Switches the floodlight | [12 V relay ↗](https://www.amazon.com/s?k=SRD-12VDC-SL-C+relay+module) |
-| 12 V RGBW LED strip (**+ R G B W**) + 12 V battery pack | Floodlight | [RGBW LED strip ↗](https://www.amazon.com/s?k=12V+RGBW+LED+strip) · [8 × AA holder ↗](https://www.amazon.com/s?k=8+AA+battery+holder+with+switch) |
+| 12 V RGBW LED strip (**+ R G B W**) + 12 V battery pack | Floodlight | [My RGBW LED strip ↗](https://www.amazon.com/dp/B0BJ751G3Z) · [8 × AA holder ↗](https://www.amazon.com/s?k=8+AA+battery+holder+with+switch) |
 | Logitech USB webcam | Face recognition | [Logitech webcam ↗](https://www.amazon.com/s?k=Logitech+USB+webcam) |
 | HW-131 power module + a USB phone charger | Separate 5 V for the servos and the Arduino's parts | [HW-131 ↗](https://www.amazon.com/s?k=HW-131+breadboard+power+supply+module) |
 
