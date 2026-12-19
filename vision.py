@@ -40,7 +40,8 @@ ENGINES = {"deepface": {"label": "DeepFace (Facenet512 + YuNet)", "match": 0.70}
            "opencv": {"label": "OpenCV (YuNet + SFace)", "match": 0.363}}
 YUNET = "face_detection_yunet_2023mar.onnx"
 SFACE = "face_recognition_sface_2021dec.onnx"
-NANODET = "object_detection_nanodet_2022nov.onnx"     # finds people (and 79 other kinds of things)
+NANODET = "object_detection_nanodet_2022nov.onnx"     # finds people (and 79 other kinds of things): fast, for checks
+YOLOX = "object_detection_yolox_2022nov.onnx"         # the live view's object finder: slower, but finds far more (see below)
 REID = "person_reid_youtu_2021nov.onnx"               # body fingerprints (the full model: the small int8 one can't tell people apart)
 # How close two body fingerprints must be. Measured on Market-1501 (1,501 people, 6 cameras), comparing one camera's photos
 # with the average of 4 photos from another camera: at 0.75, 82% of the same person's photos matched, and 0.03% of
@@ -58,8 +59,24 @@ def centroid(prints):
     return c / (np.linalg.norm(c) + 1e-9)
 
 
+# The 80 kinds of things NanoDet knows (the COCO list)
+THINGS = ["person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light", "fire hydrant",
+          "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
+          "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball", "kite", "baseball bat",
+          "baseball glove", "skateboard", "surfboard", "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl",
+          "banana", "apple", "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+          "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone", "microwave",
+          "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier", "toothbrush"]
+
+
 def find_people(net, frame, sure=0.5):
-    """Every person NanoDet finds in a photo, as [x, y, w, h] boxes. (The photo is shrunk to 416x416, keeping its shape.)"""
+    """Every person NanoDet finds in a photo, as [x, y, w, h] boxes."""
+    return [box for box, kind, _ in find_things(net, frame, sure, only=0)]
+
+
+def find_things(net, frame, sure=0.45, only=None):
+    """Everything NanoDet finds in a photo: [([x, y, w, h], kind, how sure)]. kind is a number in THINGS (0 = person).
+    (The photo is shrunk to 416x416, keeping its shape.)"""
     import cv2
     h, w = frame.shape[:2]
     scale = 416.0 / max(h, w)
@@ -74,7 +91,7 @@ def find_people(net, frame, sure=0.5):
     # (Matched by shape, because OpenCV 4 and 5 give them back in a different order.)
     cls_by_n = {len(o): o for o in outs if o.shape[1] == 80}
     reg_by_n = {len(o): o for o in outs if o.shape[1] == 32}
-    boxes, scores = [], []
+    boxes, scores, kinds = [], [], []
     for stride in (8, 16, 32):
         n = 416 // stride
         if n * n not in cls_by_n or n * n not in reg_by_n:
@@ -84,15 +101,52 @@ def find_people(net, frame, sure=0.5):
         cx, cy = (xs.ravel() + 0.5) * stride - 0.5, (ys.ravel() + 0.5) * stride - 0.5
         e = np.exp(reg - reg.max(axis=2, keepdims=True))
         d = (e / e.sum(axis=2, keepdims=True) * np.arange(8)).sum(axis=2) * stride     # distances to the 4 sides
-        keep = cls[:, 0] >= sure                                                      # class 0 is "person"
-        for x1, y1, x2, y2, sc in zip(cx[keep] - d[keep, 0], cy[keep] - d[keep, 1], cx[keep] + d[keep, 2],
-                                      cy[keep] + d[keep, 3], cls[keep, 0]):
+        kind = np.full(len(cls), only) if only is not None else cls.argmax(axis=1)   # the most likely kind of thing in each spot
+        best = cls[np.arange(len(cls)), kind]
+        keep = best >= sure
+        for x1, y1, x2, y2, sc, k in zip(cx[keep] - d[keep, 0], cy[keep] - d[keep, 1], cx[keep] + d[keep, 2],
+                                         cy[keep] + d[keep, 3], best[keep], kind[keep]):
             x1, x2 = (max(0.0, x1) - left) / scale, (min(416.0, x2) - left) / scale
             y1, y2 = (max(0.0, y1) - top) / scale, (min(416.0, y2) - top) / scale
             boxes.append([int(max(0, x1)), int(max(0, y1)), int(min(w, x2) - max(0, x1)), int(min(h, y2) - max(0, y1))])
-            scores.append(float(sc))
-    keep = cv2.dnn.NMSBoxes(boxes, scores, sure, 0.6) if boxes else []
-    return [boxes[i] for i in np.array(keep).flatten()] if len(keep) else []
+            scores.append(float(sc)); kinds.append(int(k))
+    out = []
+    for k in sorted(set(kinds)):                                  # overlapping boxes of the same kind of thing: keep the best
+        idx = [i for i in range(len(boxes)) if kinds[i] == k]
+        keep = cv2.dnn.NMSBoxes([boxes[i] for i in idx], [scores[i] for i in idx], sure, 0.6)
+        out += [(boxes[idx[j]], k, scores[idx[j]]) for j in np.array(keep).flatten()] if len(keep) else []
+    return out
+
+
+class YoloX:
+    """OpenCV's YOLOX-S object finder (80 kinds of things). On the same street video it found all 5 people where NanoDet
+    found 3, and didn't call a yellow bag a "bird". It's about 4 times slower, so it's only used for the live view."""
+    def __init__(self, path):
+        import cv2
+        self.net = cv2.dnn.readNet(path)
+        g, st = [], []
+        for s in (8, 16, 32):
+            n = 640 // s; xv, yv = np.meshgrid(np.arange(n), np.arange(n))
+            g.append(np.stack((xv, yv), 2).reshape(-1, 2)); st.append(np.full((n * n, 1), s))
+        self.grid, self.stride = np.concatenate(g), np.concatenate(st)
+
+    def find(self, frame, sure=0.45):
+        """Like find_things: [([x, y, w, h], kind, how sure)]."""
+        import cv2
+        r = min(640 / frame.shape[0], 640 / frame.shape[1])
+        pad = np.full((640, 640, 3), 114.0, np.float32)          # (shrunk to fit 640x640, keeping its shape, grey around it)
+        pad[:int(frame.shape[0] * r), :int(frame.shape[1] * r)] = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
+                                                                             (int(frame.shape[1] * r), int(frame.shape[0] * r)))
+        self.net.setInput(np.transpose(pad, (2, 0, 1))[None])
+        d = self.net.forward(self.net.getUnconnectedOutLayersNames())[0][0]
+        xy, wh = (d[:, :2] + self.grid) * self.stride, np.exp(d[:, 2:4]) * self.stride
+        sc = d[:, 4:5] * d[:, 5:]; best, kind = sc.max(1), sc.argmax(1)
+        keep = best >= sure
+        boxes = [[float(x - w / 2) / r, float(y - h / 2) / r, float(w) / r, float(h) / r] for (x, y), (w, h) in zip(xy[keep], wh[keep])]
+        if not boxes:
+            return []
+        idx = cv2.dnn.NMSBoxesBatched(boxes, best[keep].tolist(), kind[keep].tolist(), sure, 0.5)
+        return [([int(v) for v in boxes[i]], int(kind[keep][i]), float(best[keep][i])) for i in np.array(idx).flatten()]
 
 
 def body_print(net, frame, box):
@@ -172,7 +226,16 @@ class FaceID:
         self._yunet = self._sface = self._deepface = None
         self._people_net = self._reid = None
         self.status["body"] = "loading" if cfg.get("body_recognition", True) else "off (body_recognition is false)"
+        self.last_unknown = None                             # the best face in the last check, if it wasn't a safe face
+        # the camera: one shared, always-on camera, read by its own thread (so checks start instantly, with the light right)
+        self._frame, self._frame_t, self._frame_n = None, 0.0, 0
+        self._frame_lock = threading.Lock()
+        self.camera_on = bool(cfg.get("camera_always_on", True))
+        self._live = {"jpg": None, "t": 0, "things": {}, "faces": []}
+        self._viewer_t = 0.0                                 # when someone last looked at the live view
         threading.Thread(target=self._load_engines, daemon=True).start()
+        threading.Thread(target=self._camera_loop, daemon=True).start()
+        threading.Thread(target=self._live_loop, daemon=True).start()
 
     # ------------------------------------------------------------ the safe faces, saved encrypted
     def _load(self):
@@ -194,8 +257,37 @@ class FaceID:
         for n, p in sorted(self.people.items()):
             outfits = self._outfits(p)
             out.append({"name": n, "added": p["added"], "engines": [e for e in ENGINES if p.get(e)],
-                        "body": len(outfits), "body_at": outfits[0]["last"] if outfits else None})
+                        "body": len(outfits), "body_at": outfits[0]["last"] if outfits else None,
+                        "learned": sum(len(p.get(e + "_seen", [])) for e in ENGINES)})
         return out
+
+    # ------------------------------------------------------------ it keeps learning what you look like at home
+    # Adding a face is done close up, in good light. At home you're further away, in other light, turned a bit, so the
+    # match can fall just under the line (64% when 70% is needed). So it also keeps face prints from real checks:
+    #   - when it's sure it's you (5 points over the line), and
+    #   - when you tell it "that was me" on the website, after it said "unknown face".
+    # The line itself never moves, so a stranger doesn't get any easier to let in.
+    SEEN_KEEP = 20
+
+    def _learn_face(self, name, engine, fp):
+        with self.lock:
+            p = self.people.get(name)
+            if p is None:
+                return False
+            p[engine + "_seen"] = (p.get(engine + "_seen", []) + [fp])[-self.SEEN_KEEP:]
+            self._save()
+        return True
+
+    def learn_last(self, name):
+        """The website's "That was me" button: the last check's unknown face was this person."""
+        lu = self.last_unknown
+        if not lu or time.time() - lu["t"] > 1800:
+            raise ValueError("There's no recent unknown face to learn (it has to be from the last 30 minutes).")
+        if name not in self.people:
+            raise ValueError("Add that person's face first.")
+        self._learn_face(name, lu["engine"], lu["fp"])
+        self.last_unknown = None
+        return True
 
     # ------------------------------------------------------------ body fingerprints: the outfits it has seen you in
     def _outfits(self, person, now=None):
@@ -293,12 +385,61 @@ class FaceID:
         return self.status.get(engine) == "ok"
 
     # ------------------------------------------------------------ the camera
-    def frames(self, seconds, every=0.35):
-        """Photos from the webcam for a few seconds (opened only while needed, so the light only comes on then)."""
+    def _open_camera(self):
         import cv2
         cam = cv2.VideoCapture(int(self.cfg.get("camera", 0)))
-        cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        w, h = self.cfg.get("camera_size", [1280, 720])
+        cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))    # (USB webcams only do 720p quickly as MJPG)
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+        return cam
+
+    def _camera_loop(self):
+        """Keeps the webcam on and the newest photo ready, all the time (unless the website switched it off)."""
+        cam, fails = None, 0
+        while True:
+            if not self.camera_on:
+                if cam is not None:
+                    cam.release(); cam = None
+                    self.status["camera"] = "off (switched off on the website)"
+                time.sleep(0.5); continue
+            if cam is None:
+                cam = self._open_camera()
+                if not cam.isOpened():
+                    cam.release(); cam = None
+                    self.status["camera"] = "not found: is the webcam plugged in?"
+                    time.sleep(5); continue
+                self.status["camera"] = "ok (on all the time)"; fails = 0
+            ok, frame = cam.read()
+            if not ok:
+                fails += 1
+                if fails > 30:                               # unplugged? try opening it again
+                    cam.release(); cam = None; self.status["camera"] = "stopped: trying again…"
+                time.sleep(0.05); continue
+            fails = 0
+            with self._frame_lock:
+                self._frame, self._frame_t, self._frame_n = frame, time.time(), self._frame_n + 1
+
+    def latest(self):
+        """The newest photo from the always-on camera, or None if it hasn't got a fresh one."""
+        with self._frame_lock:
+            return (self._frame, self._frame_n) if self._frame is not None and time.time() - self._frame_t < 2 else (None, 0)
+
+    def frames(self, seconds, every=0.35):
+        """Photos from the webcam for a few seconds: from the always-on camera when it's running (instant, and already
+        used to the light), or by opening the camera just for now."""
+        if self.latest()[0] is not None:
+            end, last = time.time() + seconds, 0
+            while time.time() < end:
+                frame, n = self.latest()
+                if frame is None:
+                    break
+                if n != last:
+                    last = n
+                    yield frame.copy()
+                time.sleep(every)
+            return
+        cam = self._open_camera()
         if not cam.isOpened():
             self.status["camera"] = "not found: is the webcam plugged in?"
             return
@@ -340,8 +481,8 @@ class FaceID:
 
     def best_match(self, fingerprint, engine):
         best = (None, -1.0)
-        for name, p in self.people.items():
-            for saved in p.get(engine, []):
+        for name, p in list(self.people.items()):
+            for saved in p.get(engine, []) + p.get(engine + "_seen", []):
                 s = similarity(fingerprint, saved)
                 if s > best[1]:
                     best = (name, s)
@@ -389,7 +530,7 @@ class FaceID:
         if not engine:
             return {"result": "no camera check", "why": "no face engine is ready"}
         best = {"result": "no face", "engine": engine}
-        best_frame, best_score = None, -1
+        best_frame, best_score, best_fp = None, -1, None
         bodies_on = self.status.get("body") == "ok"
         hits = {}                                            # name -> how many photos their body matched in
         self.busy, photos = True, 0
@@ -404,7 +545,7 @@ class FaceID:
                         best_frame = frame
                         continue
                     if score > best_score:
-                        best_score, best_frame = score, frame
+                        best_score, best_frame, best_fp = score, frame, fp
                         known = name is not None and score >= ENGINES[engine]["match"]
                         best = {"result": "safe face" if known else "unknown face", "name": name if known else None,
                                 "score": round(score, 3), "engine": engine}
@@ -431,6 +572,11 @@ class FaceID:
             return {"result": "camera not working", "why": self.status["camera"], "engine": engine}
         if best_frame is not None:
             best["snapshot"] = self._snapshot(best_frame)
+        if best["result"] == "safe face" and best_fp is not None and best["score"] >= ENGINES[engine]["match"] + 0.05:
+            self._learn_face(best["name"], engine, best_fp)  # sure it's them: remember how they look here, today
+        if best["result"] == "unknown face" and best_fp is not None:   # for the website's "That was me" button
+            self.last_unknown = {"engine": engine, "fp": best_fp, "score": best["score"], "t": time.time(),
+                                 "snapshot": best.get("snapshot")}
         return best
 
     def _snapshot(self, frame):
@@ -447,6 +593,82 @@ class FaceID:
     def snapshot(self, sid):
         sid = os.path.basename(str(sid))
         return self.locker.read(os.path.join(self.snap_dir, sid + ".bin"), "snapshot")
+
+    # ------------------------------------------------------------ the live view: what the camera sees, labelled
+    # Only while someone has the website open (so it doesn't use the Pi's processor for nobody). Nothing is saved:
+    # the picture only lives in memory, and only people signed in to the website can see it.
+    def live(self):
+        """The newest labelled picture (JPEG), and that someone is watching."""
+        self._viewer_t = time.time()
+        return self._live
+
+    def _live_loop(self):
+        import cv2
+        nets = None
+        while True:
+            time.sleep(float(self.cfg.get("live_every", 0.6)))
+            if not self.cfg.get("live_view", True) or time.time() - self._viewer_t > 15:
+                continue
+            frame, _ = self.latest()
+            if frame is None:
+                continue
+            if nets is None:                                 # its own copies of the models: two threads mustn't share one
+                models = os.path.join(self.dir, "models")
+                try:
+                    yx = os.path.join(models, YOLOX)
+                    if os.path.exists(yx) and self.cfg.get("live_model", "yolox") == "yolox":
+                        finder = YoloX(yx).find
+                    else:                                    # (no YOLOX yet: run setup.sh. NanoDet works meanwhile)
+                        nd = cv2.dnn.readNet(os.path.join(models, NANODET))
+                        finder = lambda f, sure: find_things(nd, f, sure)
+                    nets = {"things": finder,
+                            "yunet": cv2.FaceDetectorYN.create(os.path.join(models, YUNET), "", (640, 480), 0.8, 0.3, 50),
+                            "sface": cv2.FaceRecognizerSF.create(os.path.join(models, SFACE), "")}
+                except Exception:
+                    self._live = {"jpg": None, "t": time.time(), "things": {}, "faces": [], "error": "models missing: run setup.sh"}
+                    time.sleep(10); continue
+            try:
+                self._live = self._label(frame, nets)
+            except Exception as e:
+                self._live = dict(self._live, error=str(e)[:80])
+
+    def _label(self, frame, nets):
+        """Finds the things and faces in a photo and draws them on a copy (people green, faces green or red)."""
+        import cv2
+        h, w = frame.shape[:2]
+        k = 960.0 / max(w, h)
+        img = cv2.resize(frame, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else frame.copy()
+        k = min(k, 1.0)
+        things = nets["things"](frame, float(self.cfg.get("live_sure", 0.45)))
+        nets["yunet"].setInputSize((w, h)); _, found = nets["yunet"].detect(frame)
+        faces = []
+        for f in (found if found is not None else []):
+            fp = nets["sface"].feature(nets["sface"].alignCrop(frame, f)).flatten().tolist()
+            name, score = self.best_match(fp, "opencv")
+            known = name is not None and score >= ENGINES["opencv"]["match"]
+            faces.append({"box": [int(v) for v in f[:4]], "name": name if known else None, "score": round(score, 2)})
+        count = {}
+        def draw(box, text, color, thick=2):
+            x, y, bw, bh = [int(v * k) for v in box]
+            cv2.rectangle(img, (x, y), (x + bw, y + bh), color, thick)
+            (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
+            ty = y - 6 if y - th - 10 > 0 else y + th + 8
+            cv2.rectangle(img, (x, ty - th - 6), (x + tw + 8, ty + 4), color, -1)
+            cv2.putText(img, text, (x + 4, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 2, cv2.LINE_AA)
+        for box, kind, sc in sorted(things, key=lambda t: t[0][2] * t[0][3], reverse=True):
+            label = THINGS[kind]
+            count[label] = count.get(label, 0) + 1
+            if kind == 0:                                    # a person: say who, if their face is showing and known
+                who = next((f for f in faces if inside(f["box"], box)), None)
+                tag = ("person: %s" % who["name"]) if who and who["name"] else "person"
+                draw(box, "%s %d%%" % (tag, sc * 100), (110, 231, 183))
+            else:
+                draw(box, "%s %d%%" % (label, sc * 100), (238, 211, 34))
+        for f in faces:
+            draw(f["box"], (f["name"] or "unknown face") + " %d%%" % (f["score"] * 100), (94, 197, 34) if f["name"] else (113, 113, 248), 3)
+        ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 72])
+        return {"jpg": jpg.tobytes() if ok else None, "t": time.time(), "things": count,
+                "faces": [f["name"] or "unknown face" for f in faces]}
 
     # ------------------------------------------------------------ the experiment: which engine is better?
     def compare(self, seconds=4):
@@ -480,6 +702,7 @@ class TestFaceID:
         self.sees = "nobody"          # set by the test panel: a name, "back:" + a name (from behind, in clothes it has seen),
                                       # "newclothes:" + a name (from behind, in clothes it hasn't), "stranger", "stranger-back" or "nobody"
         self.face_seen = {}           # name -> when their face was last recognized (that's when it learns their clothes)
+        self.last_unknown, self.camera_on, self.learned = None, True, {}
 
     def ready(self, engine):
         return True
@@ -490,10 +713,21 @@ class TestFaceID:
 
     def list_people(self):
         return [{"name": n, "added": p["added"], "engines": list(ENGINES), "body": 1 if self._body_fresh(n) else 0,
-                 "body_at": self._body_fresh(n)} for n, p in sorted(self.people.items())]
+                 "body_at": self._body_fresh(n), "learned": self.learned.get(n, 0)} for n, p in sorted(self.people.items())]
 
     def remove(self, name):
         return self.people.pop(name, None) is not None
+
+    def live(self):
+        return {"jpg": None, "t": time.time(), "things": {"person": 1, "chair": 1, "bed": 1} if self.sees != "nobody" else {"chair": 1, "bed": 1},
+                "faces": [self.sees] if self.sees in self.people else (["unknown face"] if self.sees == "stranger" else []),
+                "error": "test mode: no camera, so there's no picture (the list is pretend)"}
+
+    def learn_last(self, name):
+        if not self.last_unknown or name not in self.people:
+            raise ValueError("There's no recent unknown face to learn.")
+        self.learned[name] = self.learned.get(name, 0) + 1; self.last_unknown = None
+        return True
 
     def enroll(self, name, seconds=6):
         time.sleep(min(seconds, 1.5))
@@ -515,7 +749,9 @@ class TestFaceID:
                 return {"result": "safe body", "name": name, "score": round(random.uniform(0.76, 0.86), 3),
                         "engine": "body (NanoDet + Youtu ReID)", "photos": 2}
             return {"result": "person, no face", "engine": self.engine}
-        return {"result": "unknown face", "name": None, "score": round(random.uniform(0.1, 0.4), 3), "engine": self.engine}
+        r = {"result": "unknown face", "name": None, "score": round(random.uniform(0.1, 0.4), 3), "engine": self.engine}
+        self.last_unknown = {"engine": self.engine, "fp": None, "score": r["score"], "t": time.time()}
+        return r
 
     def snapshot(self, sid):
         raise OSError("no snapshots in test mode")

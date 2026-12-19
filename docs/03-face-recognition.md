@@ -4,7 +4,7 @@
 ![Disarmed, leaving, armed, checking, then a safe face or the alarm](images/security-flow.svg)
 
 1. The alarm is armed and the **PIR** sees motion.
-2. The **webcam** looks for faces for up to about 10 seconds, while the countdown runs. It only runs then, so it doesn't slow down the Pi the rest of the time.
+2. The **webcam** looks for faces for up to about 10 seconds, while the countdown runs. The webcam is **on all the time** (1280×720), so the check starts instantly with a picture that's already used to the room's light. The face models only run during a check (and the live view only while you're watching it), so the Pi isn't busy the rest of the time.
 3. Each face becomes a **face fingerprint**: a list of numbers (an *embedding*). The same person's fingerprints are close together, and different people's are far apart.
 4. The fingerprint is compared with every safe face. Closeness is measured by **cosine similarity** (1 = identical).
 5. **Close enough** (above the engine's limit) means **a safe face**: the countdown stops, it says "Welcome home, Akshaj. The alarm stays on.", and the house **stays armed** with the door locked, watching for the next motion. **Every motion is checked**, even right after a safe face: if the camera sees you again, there's no alarm and it keeps going. So that it doesn't keep talking while you walk around, it only says "Motion detected." and "Welcome home" once a minute for the same person (change it with `"safe_face_greet_every"` in `config.json`, in seconds). **Not close enough, or no face**, means the countdown continues: type the code, or the alarm goes off.
@@ -57,11 +57,36 @@ On the **Faces** tab:
 
 It saves up to 12 fingerprints per person for each engine. More photos in different light make it more reliable, so add someone twice (day and evening) if it doesn't recognize them well.
 
+### It gets better at recognizing you
+The photos from adding a face are close-ups, straight on. The camera in the room sees you farther away, from the side, in other light, so a real check can score lower than you'd expect. So it also **learns from real checks**:
+- When a check is **sure** it's you (at least 0.05 above the engine's limit), that fingerprint is kept too.
+- When it says **unknown face** but it was really you, open the **Security** tab and press **✅ That was me** (it works for 30 minutes after the check). Only do this when you're sure: it teaches the house that face is safe.
+
+It keeps the last 20 of these per person for each engine, on top of the ones from adding your face. The Faces tab shows how many it has learned. The limit itself is **not** lowered: that would let strangers through too.
+
+## The live view
+The **Security** tab shows what the camera sees, live, about twice a second, with boxes and names:
+- **People**, and the name of anyone whose face it knows (green), or "unknown face" (red).
+- **Things**: 80 kinds, like chairs, cups, phones, laptops, TVs, bags, books, dogs and cats (the COCO list), found by **YOLOX-S**. Under the picture, it lists what it sees: "I see: 1 person (Akshaj), 1 chair, 1 laptop".
+
+It only works out the live view **while someone is watching it** (then stops 15 seconds after you leave the page), so it doesn't slow down the alarm the rest of the time. On a Pi 5, YOLOX takes a few tenths of a second per picture. If `object_detection_yolox_2022nov.onnx` isn't in `models/` (setup.sh downloads it), it uses the faster but less accurate NanoDet.
+
+In `config.json`:
+| Setting | What it does |
+|---|---|
+| `"camera_always_on": true` | Keep the webcam on (the website's **Turn the camera off** button changes this). Off, it only opens the camera for a check. |
+| `"camera_size": [1280, 720]` | The camera's picture size |
+| `"live_view": true` | `false` switches the live view off |
+| `"live_model": "yolox"` | `"nanodet"` for the faster, less accurate model |
+| `"live_sure": 0.45` | How sure it must be to show a thing (0 to 1) |
+| `"live_every": 0.6` | Seconds between live pictures |
+
 ## Privacy
 - **Only add someone's face with their permission.** Talk it over with your parents.
 - The Pi saves **fingerprints, not photos**, **encrypted** (AES-GCM), in `data/faces.bin`. Body fingerprints (up to 10 outfits each) are kept there too, only for people already added with their yes, and each outfit is forgotten 30 days after it was last seen.
   - The key is in `data/faces.key`, readable only by your user.
   - The house must recognize faces even when nobody's signed in, so the key has to live on the Pi. The encryption protects the files if they're ever copied or shared by mistake.
+- **The live view is never saved.** It's kept in memory only (the latest picture), and shown only behind the house password. The webcam's light stays on while the camera is on all the time: that's honest, and you can switch it off on the Security tab.
 - Snapshots from the camera are encrypted too. The last 20 are kept, and you can see them on the website, behind the house password.
 - **Nothing is uploaded.** Phone alerts are text only.
 - `data/` is never put on GitHub.
@@ -75,4 +100,5 @@ It saves up to 12 fingerprints per person for each engine. More photos in differ
 - **Body recognition needs most of the body in view**, standing or walking. Sitting down, very close to the camera, or in the dark, it may not find a body at all.
 - **It needs light**, and works best facing the camera. Glasses, hats and masks make it harder.
 - **Twins and close relatives** can look alike to it too.
+- **The live view's labels are guesses.** YOLOX is good, but it can miss small or half-hidden things, or call something by the wrong name. Only faces (and bodies) decide the alarm, never the object labels.
 - **The website won't guess race or gender**, even though DeepFace can try. Those guesses are often wrong, and it isn't okay to label people that way.

@@ -28,6 +28,8 @@ DEFAULTS = {
     "dark_below": 25, "auto_night_light": True,            # light level (%) that counts as dark
     "voice": True, "ntfy_server": "https://ntfy.sh", "ntfy_topic": "",
     "face_engine": "deepface", "camera": 0, "anti_spoofing": False,
+    "camera_always_on": True, "camera_size": [1280, 720],   # the webcam stays on: checks start instantly, and the live view
+    "live_view": True,                                     # the website's live view: what the camera sees, labelled
     "safe_face_greet_every": 60,                         # say "welcome" to the same safe face at most once in this many s
     "body_recognition": True, "body_days": 30, "body_outfits": 10,   # recognize safe people from behind: the last 10
                                                            # outfits it saw their face in, each for 30 days
@@ -130,9 +132,11 @@ class Home:
             return
 
         def send():
-            url = self.cfg["ntfy_server"].rstrip("/") + "/" + self.cfg["ntfy_topic"]
-            req = urllib.request.Request(url, data=text.encode(), headers={"Title": title, "Priority": "5" if urgent else "3",
-                                                                          "Tags": "rotating_light" if urgent else "house"})
+            # Sent as JSON, which is UTF-8: a title in an HTTP header can't hold emoji (that crashed with "'latin-1' codec").
+            body = json.dumps({"topic": self.cfg["ntfy_topic"], "title": title, "message": text, "priority": 5 if urgent else 3,
+                               "tags": ["rotating_light"] if urgent else ["house"]}).encode("utf-8")
+            req = urllib.request.Request(self.cfg["ntfy_server"].rstrip("/") + "/", data=body,
+                                         headers={"Content-Type": "application/json"})
             try:
                 urllib.request.urlopen(req, timeout=10).read()
             except Exception as e:

@@ -281,9 +281,16 @@ button.danger{background:linear-gradient(180deg,#fb7185,#e11d48);color:#fff}
   </section>
   <section class="card">
     <h2>🎥 Camera</h2>
+    <div style="position:relative"><img id="live" class="snap hide" alt="Live view from the camera, with what it sees labelled" style="margin-top:0">
+      <span id="livebadge" class="hide" style="position:absolute;top:8px;left:8px;font:700 11px var(--mono,monospace);letter-spacing:.12em;color:#fff;background:#dc2626;padding:3px 8px;border-radius:4px">● LIVE</span></div>
+    <div id="livesees" style="margin-top:8px;font-size:14px"></div>
+    <div id="livemsg" class="muted" style="font-size:13px"></div>
+    <div class="bar"><button class="ghost small" id="camtoggle">Turn the camera off</button></div>
+    <h3 style="margin:16px 0 6px;font-size:15px">Last check</h3>
     <div id="sface" class="muted">Nothing checked yet.</div>
+    <div id="learnbox" class="bar hide"></div>
     <img id="ssnap" class="snap hide" alt="The latest camera snapshot">
-    <p class="muted" style="font-size:13px">Snapshots stay on the Pi (encrypted). Phone alerts are text only.</p>
+    <p class="muted" style="font-size:13px">The live view only shows here, behind your password, and is never saved. Snapshots from checks stay on the Pi (encrypted). Phone alerts are text only.</p>
   </section>
   <section class="card">
     <h2>💡 Lights</h2>
@@ -462,6 +469,17 @@ function render() {
   const fr = sec.face;
   $('sface').innerHTML = fr ? `<b style="color:${['safe face', 'safe body'].includes(fr.result) ? 'var(--good)' : 'var(--bad)'}">${esc(fr.result)}${fr.name ? ': ' + esc(fr.name) : ''}</b>${fr.score != null ? ` · ${Math.round(fr.score * 100)}% match` : ''}${fr.engine ? ` · ${esc(fr.engine)}` : ''}` : 'Nothing checked yet. It checks when there\'s motion while the alarm is armed.';
   if (fr && fr.snapshot) { const src = '/api/snapshot?id=' + encodeURIComponent(fr.snapshot); if ($('ssnap').dataset.src !== src) { $('ssnap').src = src; $('ssnap').dataset.src = src; } $('ssnap').classList.remove('hide'); }
+  // the live view: what it sees, and "That was me" after an unknown face
+  camOn = !!s.faces.camera_on;
+  $('camtoggle').textContent = camOn ? 'Turn the camera off' : 'Turn the camera on';
+  const camLive = s.faces.live || {}, camThings = camLive.things || {};
+  const camWho = (camLive.faces || []).filter(n => n !== 'unknown face');
+  const camSeen = Object.keys(camThings).sort((a, b) => (b === 'person') - (a === 'person') || camThings[b] - camThings[a]).map(k => `${camThings[k]} ${esc(k)}${camThings[k] > 1 && !k.endsWith('s') ? 's' : ''}${k === 'person' && camWho.length ? ' (' + camWho.map(esc).join(', ') + ')' : ''}`);
+  $('livesees').innerHTML = camOn ? (camSeen.length ? '<b>I see:</b> ' + camSeen.join(', ') : '<span class="muted">Nothing it knows yet.</span>') : '';
+  const camUnknown = s.faces.last_unknown, camPeople = s.faces.people.map(p => p.name);
+  const camLearn = camUnknown && camPeople.length ? '<span class="muted">Was that unknown face you?</span>' + camPeople.map(n => `<button class="ghost small" data-learn="${esc(n)}">✅ That was me: ${esc(n)}</button>`).join('') : '';
+  if ($('learnbox').dataset.h !== camLearn) { $('learnbox').innerHTML = camLearn; $('learnbox').dataset.h = camLearn; $('learnbox').classList.toggle('hide', !camLearn);
+    $('learnbox').querySelectorAll('[data-learn]').forEach(b => b.onclick = () => post('/api/faces/learn_last', {name: b.dataset.learn}).then(load).catch(e => alert(e.message))); }
   $('lflood').textContent = L.manual_flood ? 'Turn off' : 'Turn on';
   document.querySelectorAll('[data-night]').forEach(b => b.style.boxShadow = (b.dataset.night === (L.manual_night == null ? 'auto' : L.manual_night ? 'on' : 'off')) ? 'var(--glow)' : '');
   $('stopic').textContent = s.settings.ntfy_topic;
@@ -477,6 +495,21 @@ function render() {
   if (tab === 'settings') drawSettings();
 }
 setInterval(() => { if (signedIn) load(); }, 1000);
+// the live view: a new labelled picture about every 0.7 s, only while the camera card is on screen
+let camOn = false, liveBusy = false, liveUrl = null;
+function tickLive() {
+  const img = $('live');
+  if (!signedIn || !camOn || liveBusy || document.hidden || !img.parentElement.offsetParent) return;
+  liveBusy = true;
+  fetch('/api/camera/live', {cache: 'no-store'}).then(async r => {
+    if (r.ok) { const u = URL.createObjectURL(await r.blob()); img.src = u; if (liveUrl) URL.revokeObjectURL(liveUrl); liveUrl = u;
+      img.classList.remove('hide'); $('livebadge').classList.remove('hide'); $('livemsg').textContent = ''; }
+    else { const j = await r.json().catch(() => ({})); img.classList.add('hide'); $('livebadge').classList.add('hide');
+      $('livemsg').textContent = 'Live view: ' + (j.error || 'not available'); }
+  }).catch(() => {}).finally(() => { liveBusy = false; });
+}
+setInterval(tickLive, 700);
+$('camtoggle').onclick = () => post('/api/camera', {on: !camOn}).then(() => { if (camOn) { $('live').classList.add('hide'); $('livebadge').classList.add('hide'); } load(); });
 
 // ---------------------------------------------------------------- actions
 const act = (p, b) => post(p, b).then(load).catch(e => alert(e.message));
@@ -524,7 +557,7 @@ function drawWeather() {
 function drawFaces() {
   const f = S.faces;
   const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60); return m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
-  const ph = f.people.map(p => `<div class="person">🙂 <b>${esc(p.name)}</b><span class="muted" style="font-size:12px">${p.engines.join(', ')} · 🧍 ${p.body ? p.body + (p.body === 1 ? ' outfit' : ' outfits') + ' remembered (last seen ' + ago(p.body_at) + ')' : 'no outfits yet (it learns what you wear when it sees your face)'}</span><button class="ghost small" data-remove="${esc(p.name)}">Remove</button></div>`).join('') || '<p class="muted">No safe faces yet.</p>';
+  const ph = f.people.map(p => `<div class="person">🙂 <b>${esc(p.name)}</b><span class="muted" style="font-size:12px">${p.engines.join(', ')} · 🧍 ${p.body ? p.body + (p.body === 1 ? ' outfit' : ' outfits') + ' remembered (last seen ' + ago(p.body_at) + ')' : 'no outfits yet (it learns what you wear when it sees your face)'}${p.learned ? ' · 📚 learned from ' + p.learned + ' checks' : ''}</span><button class="ghost small" data-remove="${esc(p.name)}">Remove</button></div>`).join('') || '<p class="muted">No safe faces yet.</p>';
   if ($('flist').dataset.h !== ph) { $('flist').innerHTML = ph; $('flist').dataset.h = ph;
     $('flist').querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { if (confirm('Remove ' + b.dataset.remove + "'s face?")) act('/api/faces/remove', {name: b.dataset.remove}); }); }
   const eh = ['deepface', 'opencv'].map(e => `<div class="check"><input type="radio" name="feng" value="${e}" id="feng-${e}"${f.engine === e ? ' checked' : ''}><label for="feng-${e}" style="margin:0">${e === 'deepface' ? 'DeepFace (Facenet512): the main one' : 'OpenCV (YuNet + SFace): lighter and faster'} · <span style="color:${['ok', 'pretend'].includes(f.status[e]) ? 'var(--good)' : 'var(--warn)'}">${esc(f.status[e])}</span></label></div>`).join('') +

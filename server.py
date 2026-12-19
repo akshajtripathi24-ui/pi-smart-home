@@ -131,8 +131,18 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/state":
             st = self.home.status()
             st["faces"] = {"people": self.faces.list_people(), "status": self.faces.status, "engine": self.faces.engine,
-                           "busy": self.faces.busy, "sees": getattr(self.faces, "sees", None), "jobs": self.jobs}
+                           "busy": self.faces.busy, "sees": getattr(self.faces, "sees", None), "jobs": self.jobs,
+                           "camera_on": getattr(self.faces, "camera_on", False)}
+            lv = self.faces._live if hasattr(self.faces, "_live") else self.faces.live()
+            st["faces"]["live"] = {k: v for k, v in lv.items() if k != "jpg"}
+            lu = getattr(self.faces, "last_unknown", None)
+            st["faces"]["last_unknown"] = {"score": lu["score"], "t": lu["t"], "snapshot": lu.get("snapshot")} if lu else None
             return self._send(200, st)
+        if url.path == "/api/camera/live":                   # the live view: only for people signed in, never saved
+            lv = self.faces.live()
+            if not lv.get("jpg"):
+                return self._send(503, {"error": lv.get("error") or "starting…", "things": lv.get("things", {})})
+            return self._send(200, lv["jpg"], "image/jpeg")
         if url.path == "/api/snapshot":
             try:
                 return self._send(200, self.faces.snapshot(parse_qs(url.query).get("id", [""])[0]), "image/jpeg")
@@ -200,6 +210,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not body.get("consent"):
                     raise ValueError("Only add someone's face if they said yes. Tick the box to confirm.")
                 return self._send(200, self.background("enroll", lambda: self.faces.enroll(name), "Added %s" % name))
+            if path == "/api/faces/learn_last":            # "That was me": learn the last unknown face
+                self.faces.learn_last(str(body.get("name", "")))
+                self.home.log("camera", "Learned the last unknown face as %s (told on the website)" % body.get("name"))
+                return self._send(200, {"ok": True})
+            if path == "/api/camera":                      # switch the always-on camera off or on
+                self.faces.camera_on = bool(body.get("on"))
+                self.cfg["camera_always_on"] = self.faces.camera_on; save_config(self.cfg)
+                self.home.log("camera", "Camera switched %s on the website" % ("on" if self.faces.camera_on else "off"))
+                return self._send(200, {"ok": True})
             if path == "/api/faces/remove":
                 return self._send(200, {"ok": self.faces.remove(str(body.get("name", "")))})
             if path == "/api/faces/compare":

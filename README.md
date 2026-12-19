@@ -16,7 +16,8 @@ It grew out of three of my earlier projects, starting with my very first one, th
 |---|---|---|
 | 🗑️ | **Automatic trash can** | My first project, upgraded. A hand within 15 cm of the ultrasonic sensor opens the lid (a servo). It stays open while your hand is there, and closes 5 seconds after it's gone. The website counts how often it's used. |
 | 🚨 | **Security system** | Arm it, and the PIR watches for motion. Then the camera looks for a **safe face** (DeepFace face recognition), or, from behind, a **safe body** (it remembers the outfits it has seen your face in, so different clothes you've worn before still work). A safe person stops the alarm and the house stays armed. Otherwise you have 15 seconds to type the code, or: siren, floodlight, "INTRUDER" on the LCD, a spoken warning and a phone alert. |
-| 🙂 | **Face recognition** | **DeepFace** (Facenet512) with **OpenCV YuNet + SFace** as a backup. A page compares the two engines. Face fingerprints are saved **encrypted**, and never leave the Pi. |
+| 🙂 | **Face recognition** | **DeepFace** (Facenet512) with **OpenCV YuNet + SFace** as a backup. A page compares the two engines. It learns from checks it's sure about, and from "✅ That was me". Face fingerprints are saved **encrypted**, and never leave the Pi. |
+| 🎥 | **Live camera view** | The webcam is on all the time. The Security tab shows what it sees, live, with boxes: people (named, if it knows their face) and 80 kinds of things (YOLOX-S). Behind your password, never saved, and it can be switched off. |
 | 🚪 | **Door lock** | A second servo. It locks when you arm, and unlocks with your joystick code or the website. A safe face stops the alarm, but the door still needs the code: two steps, like real security systems. |
 | 🌦️ | **Weather and air** | Temperature and humidity (DHT22), air quality (MQ-135), and how dark it is (LDR), with 24-hour charts. |
 | 💡 | **Lights** | A night light that turns on when it's dark. A **floodlight** (relay + 12 V RGBW LED strip) for the alarm. An **RGB light** where the website picks any color and brightness. While the alarm checks, it shows how close someone is: green, yellow, red. |
@@ -152,7 +153,7 @@ Open http://localhost:8200, make a house password, and use the 🧪 test panel.
 | `home.py` | The brain: trash can, security, door, weather, lights, sounds, joystick, LCD, game |
 | `hardware.py` | Talks to the parts on a Pi 5 (gpiozero + lgpio) and to the Arduino over USB, or pretends to (test mode) |
 | `arduino/smarthome_helper/` | The Arduino's program: measures, reads the DHT22, runs the LCD |
-| `vision.py` | Face and body recognition: DeepFace, OpenCV, NanoDet and Youtu ReID, encrypted fingerprints |
+| `vision.py` | Face and body recognition, the always-on camera and the live view: DeepFace, OpenCV, YOLOX, NanoDet and Youtu ReID, encrypted fingerprints |
 | `index.html` | The website |
 | `setup.sh` / `setup-autostart.sh` | Install everything / start automatically |
 | `power-log.sh` | Logs the Pi's voltage every second, so you can see what happened if it switches off by itself |

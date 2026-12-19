@@ -14,10 +14,11 @@ python3 -m venv --system-site-packages venv
 venv/bin/pip install --upgrade pip
 venv/bin/pip install deepface tf-keras
 
-echo "== 3/4  OpenCV's models: YuNet finds faces, SFace recognizes them, NanoDet finds people, Youtu ReID recognizes bodies"
+echo "== 3/4  OpenCV's models: YuNet finds faces, SFace recognizes them, NanoDet finds people, Youtu ReID recognizes bodies, YOLOX labels the live view"
 mkdir -p data/models
 for m in face_detection_yunet/face_detection_yunet_2023mar.onnx face_recognition_sface/face_recognition_sface_2021dec.onnx \
-         object_detection_nanodet/object_detection_nanodet_2022nov.onnx person_reid_youtureid/person_reid_youtu_2021nov.onnx; do
+         object_detection_nanodet/object_detection_nanodet_2022nov.onnx person_reid_youtureid/person_reid_youtu_2021nov.onnx \
+         object_detection_yolox/object_detection_yolox_2022nov.onnx; do
   f="data/models/$(basename "$m")"
   if [ ! -s "$f" ]; then
     wget -q -O "$f" "https://huggingface.co/opencv/$(dirname "$m")/resolve/main/$(basename "$m")" ||

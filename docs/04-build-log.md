@@ -220,3 +220,25 @@ Every problem that came up while planning and building Pi Smart Home, what cause
 ### 32. Turning round during the countdown didn't help
 **Problem (found while testing #31 in test mode):** the camera looked once per motion. In the real code that look lasts 10 of the 15 seconds, so if I walked in with my back turned (in new clothes) and only faced the camera near the end, or after the alarm started, it never saw my face.
 **Fix:** if the last look found no face to go by, it looks again, until the countdown runs out, and while the alarm is going off, so facing the camera stops it. It doesn't fill the log with the same answer each time. It still stops looking after an unknown face or a fake one. 6 new checks pass (turning round during the countdown, during the alarm, never turning round, and a stranger).
+
+### 33. The phone alert crashed on the 🚨
+**Problem (found on the Pi):** when the alarm went off, the log said "Couldn't send the phone alert ('latin-1' codec can't encode character '\U0001f6a8')". The alert's title, "🚨 Intruder alarm!", was sent in an HTTP **header**, and headers can only hold latin-1 letters, not emoji. So the most important alert never reached my phone. Test mode didn't catch it, because test mode doesn't really send.
+**Fix:** alerts are now sent to ntfy as **JSON** (which is UTF-8, so emoji are fine), with the title, message, priority and tags inside it.
+**Tested on a PC:** sent to a small pretend ntfy server: the title arrived with the 🚨, and there was no "Couldn't send" in the log.
+
+### 34. It didn't recognize me (64% match)
+**Problem (found on the Pi):** standing in front of the camera, it said "Unknown face (64% match)" and set off the alarm. DeepFace's limit is 70%, so 64% was close, but not enough. Before that, one check said "No face seen". Three reasons:
+- The camera was only opened when the PIR saw motion. The first pictures from a webcam are dark while it adjusts, so a check had fewer good pictures.
+- It took pictures at 640×480, so a face across the room was small.
+- It only compared me with the photos from adding my face: close-ups, looking straight at the camera. In the room, the camera sees me farther away, from the side, in other light.
+**Fix:**
+- The webcam is **on all the time**, at 1280×720, so a check starts instantly with pictures that are already used to the light. (It can be switched off on the website.)
+- It **learns from real checks**: when a check is sure it's me (5 points above the limit), that fingerprint is kept too, and after an "unknown face" that was really me, the Security tab has a **✅ That was me** button. It keeps the last 20 per person.
+- The limit is **not** lowered. That would have fixed my 64%, but it would let strangers through too.
+**Tested on a PC:** with a pretend webcam (a looping video and a test face), 14 of 14 checks pass: the camera stays on at 1280×720, a check gets 5 pictures in 1 second, a sure match is learned, "That was me" turns an unknown face into a safe one next time, and with the camera switched off a check still works. The website in test mode, at phone and desktop width, shows the button and the learned count. The next test is on the real Pi.
+
+### 35. A live view of the room, and NanoDet called a bag a bird
+**New:** the Security tab now shows what the camera sees, live, with boxes: people (with their name, if it knows their face), and things like chairs, cups, phones and laptops, and a list under it: "I see: 1 person (Akshaj), 1 chair". It's only worked out while someone is watching, so it doesn't slow down the alarm. It's never saved, and it's behind the password.
+**Problem (found on a PC):** I first used NanoDet, the model that already finds people for body recognition. On OpenCV's sample street video it missed people who were small or far away, and called a bag a "bird".
+**Fix:** the live view uses **YOLOX-S** (from OpenCV's model zoo) instead. On the same picture it found all 5 people and no bird. It's slower (90 ms instead of 22 ms per picture on the PC), but the live view only needs about 2 pictures a second. setup.sh downloads it (36 MB). Body recognition still uses NanoDet, which is fast enough and was tested in #30.
+**Bug while building it:** the new website code reused a variable name (`lv`) that was already used in the same function. That one mistake stopped the **whole** page's script, so even the tabs stopped working. Found by the Playwright test before it reached the Pi, and fixed by giving the new names a `cam` start.
